@@ -22,15 +22,15 @@ const pileReach=unit=>unit.role==='MEDIUM'?7.1:5.4;
 for (const seatCount of [2,3,4]) {
     let serial=0;
     const newPart=kind=>({id:'piece-'+(++serial),kind,condition:96,towOnly:tow.has(kind)});
-    const groundPosition=at(house,heading,-11);
+    const groundPosition={x:house.x-13,y:house.y-20.5};
     const stock=[];
     const upgrades=[{kind:'conveyor-components',tier:'MEDIUM'},{kind:'bridge-crane',tier:'LARGE'}];
     const units=[], contacts=[], eliminated=[], actions=[];
-    const workshop={stock,tier:'SMALL',upgrades,requiredPartCondition:75,
+    const workshop={stock,position:groundPosition,exit:{x:groundPosition.x-8.5,y:groundPosition.y},tier:'SMALL',upgrades,requiredPartCondition:75,
         blueprints:Object.fromEntries(Object.entries(blueprints).map(([name,parts])=>[name,{name,parts}]))};
     function unit(role) {
         const locator=role==='SCOUT'||role==='MEDIUM';
-        const drone={id:role+'-'+(++serial),role,locator,altitudeMeters:role==='SCOUT'?0:null,position:groundPosition,
+        const drone={id:role+'-'+(++serial),role,locator,altitudeMeters:role==='SCOUT'?0:null,position:workshop.exit,
             orders:['GO',...(role==='COLLECTOR'||role==='MEDIUM'?['TAKE']:[])],cargo:[],tow:[],
             rounds:role==='LARGE'?8:role==='MEDIUM'?10:null};
         units.push(drone);
@@ -50,7 +50,7 @@ for (const seatCount of [2,3,4]) {
         const piles=caches.filter(pile=>pile.parts.length && units.some(u=>distances(u.position,pile.position)<=
             (u.altitudeMeters==null?pileReach(u):ffaRules.arena.sight)));
         return {phase,competitive:{team:'BLUE',eliminated},arena:{base:{position:house,radioRadius:340},mapWidth:size,mapHeight:size,
-            deliveryRadiusMeters:12,maxAltitudeMeters:24,units,workshop},contacts,objects:[],
+            deliveryRadiusMeters:11,maxAltitudeMeters:24,units,workshop},contacts,objects:[],
             piles:piles.map(pile=>({...pile,inspectedTop:pile.inspected?pile.parts[0]:null,
                 inspectedKind:pile.inspected?pile.parts[0].kind:null}))};
     }
@@ -84,7 +84,7 @@ for (const seatCount of [2,3,4]) {
                 drone.heldPart=null;
                 break;
             case 'UNLOAD':
-                assert.ok(distances(drone.position,house)<12);
+                assert.ok(distances(drone.position,workshop.position)<=11);
                 for (const part of drone.cargo.splice(0).concat(drone.tow.splice(0))) {
                     const upgrade=upgrades.find(upgrade=>upgrade.kind===part.kind);
                     if (upgrade) {

@@ -16,8 +16,6 @@ const endpoints = new Map(Object.entries({
     "/room-membership": "/rooms/membership",
     "/locators": "/locators",
     "/workshop-actions": "/workshop/actions",
-    "/camera-aim": "/camera/aim",
-    "/camera-photo": "/camera/photo"
 }));
 
 function endpoint(path, gameId) {
@@ -44,18 +42,8 @@ export async function requestOnSite(path, connection, method, order) {
         headers["X-Game-Id"] = connection.id;
     }
     if (order) headers["Content-Type"] = "application/json";
-    const response = await fetch("/api/v2" + endpoint(path, connection.id), {
+    return fetch("/api/v2" + endpoint(path, connection.id), {
         method, headers, body: JSON.stringify(order), signal: connection.controller.signal,
         mode: "same-origin", cache: "no-store"
     });
-    if (path !== "/camera-photo" || !response.ok || !response.headers.get("Content-Type")?.startsWith("image/jpeg")) {
-        return response;
-    }
-    const reader = new FileReader();
-    const jpeg = await new Promise((resolve, reject) => {
-        reader.onload = () => resolve(reader.result.split(",")[1]);
-        reader.onerror = () => reject(reader.error);
-        response.blob().then(blob => reader.readAsDataURL(blob), reject);
-    });
-    return Response.json({ jpeg, tick: response.headers.get("X-Game-Tick") });
 }

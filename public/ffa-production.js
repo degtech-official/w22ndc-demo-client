@@ -331,14 +331,14 @@ export function createProduction({active,send,cancel}) {
                 const selected=spares(st,target).find(p=>p.id===part.value);
                 if(!selected)return issue('В кузове нужен совместимый магазин от '+minimum+'%. Тип у цели — '+label(magazineFamily(target,details(target.id)))+'.');
                 return {order:{unitId,type:'REARM',targetUnitId:dest.value,partIds:[selected.id]},
-                    message:label(partKey(selected))+' · '+selected.condition+'%\nУстановка за 8 с. Остановите обе машины рядом на земле. Попадание или потеря контакта прервёт работу. '+
+                    message:label(partKey(selected))+' · '+selected.condition+'%\nУстановка за 8 с. Держите обе машины рядом на земле. Попадание или потеря контакта прервёт работу. '+
                         (target.rounds>0?'Сломанный магазин вернётся в кузов снабженца.':'Манипулятор у получателя не нужен.')};
             };
         } else if(type==='REARM_ID'){
             const family=magazineFamily(unit,session.sensorDetails?.get(unit.id));
             const compatible=k=>!!family&&magazineType(k)===magazineType(family);
             const items=stock.filter(x=>compatible(x.kind)&&x.rounds>0&&x.part.condition>=minimum);
-            const carried=needsMagazine(unit,session.sensorDetails?.get(unit.id)) && unit.altitudeMeters==null &&
+            const carried=needsMagazine(unit,session.sensorDetails?.get(unit.id)) &&
                 unit.orders.includes('HANDOFF') ?
                 (unit.cargo??[]).filter(p=>compatible(partKey(p))&&p.condition>=minimum):[];
             const part=select('Магазин','ffa-part',[
@@ -348,7 +348,7 @@ export function createProduction({active,send,cancel}) {
                 const field=carried.some(p=>p.id===part.value);
                 if(field ? !(current(st)?.cargo??[]).some(p=>p.id===part.value) : !needPart(part.value,st))return noSelection;
                 return {order:{unitId,type:'REARM',partIds:[part.value]},
-                    message:field?'Установка из кузова. Орудие занято 8 с. Сломанный магазин с остатком вернётся в кузов.':
+                    message:field?'Смена из кузова за 8 с. Можно продолжать движение. Сломанный магазин с остатком вернётся в кузов.':
                         'У центра. Снятый непустой магазин вернётся на склад с остатком и износом.'};
             };
         } else if(type==='REFIT'){

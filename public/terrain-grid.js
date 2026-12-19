@@ -1,4 +1,4 @@
-// Both the tactical map and the debug view use Jolt's alternating diagonals.
+// Keep the tactical map on Jolt's alternating diagonals.
 // Vertex order is NW, NE, SE, SW. Keep winding upward, including in the reflected corners.
 const odd=[[0,3,2],[0,2,1]], even=[[0,3,1],[1,3,2]];
 export const triangles=(col,row)=>(col+row)&1 ? odd : even;

@@ -56,7 +56,9 @@ export async function playFfa(game) {
 
     function obstacles(unit,goal,extra) {
         const padding=(unitSizes[unit.role]??.9)+(unit.tow?.length?2.2:.5);
-        const boxes=[...terrain,...extra,...game.state().objects.filter(o=>o.kind==='WALL'||o.kind==='CENTER').map(o=>
+        const ownShop=workshop()?.position;
+        const boxes=[...terrain,...extra,...(ownShop?[{point:ownShop,width:12,depth:14}]:[]),
+            ...game.state().objects.filter(o=>o.kind==='WALL'||o.kind==='CENTER'||o.kind==='WORKSHOP').map(o=>
             ({point:o.position,width:o.widthMeters,depth:o.depthMeters}))];
         for (const other of arena().units) {
             if (other.id===unit.id || (other.altitudeMeters??0)>3) continue;
@@ -142,7 +144,8 @@ export async function playFfa(game) {
 
     async function unload(id) {
         if (!actor(id)?.cargo.length && !actor(id)?.tow.length) return;
-        const dock=arena().workshop.position ?? site(-11,0);
+        const dock=arena().workshop.position;
+        if(!dock)throw Error('Не удалось получить координаты цеха.');
         const radius=arena().deliveryRadiusMeters-.4;
         const within=position=>distance(position,dock)<arena().deliveryRadiusMeters-.1;
         const incoming=angle(dock,actor(id).position);

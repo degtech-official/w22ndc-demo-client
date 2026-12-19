@@ -1,3 +1,4 @@
+import {runningOrders} from "./tactical-scene.js";
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const bearing = (a,b) => Math.atan2(b.y-a.y,b.x-a.x);
 const angle = radians => Math.atan2(Math.sin(radians),Math.cos(radians));
@@ -74,7 +75,7 @@ function approach(actor,marker,range) {
 }
 
 export function plannedGrip(held,book,piles=[]) {
-    for(const order of [book?.current,...(book?.queue??[])]) {
+    for(const order of [...runningOrders(book),...(book?.queue??[])]) {
         if(order?.type==="TAKE")held=piles.find(p=>p.id===order.pileId)?.top??{};
         else if(["PUT_CARGO","PUT_GROUND","HITCH"].includes(order?.type))held=null;
     }
@@ -85,7 +86,7 @@ export function plannedGrip(held,book,piles=[]) {
 // the actual position for rendering and for the server's interaction checks.
 export function afterQueue(actor,book,piles=[]) {
     let pose=actor;
-    for (const order of [book?.current,...(book?.queue??[])]) {
+    for (const order of [...runningOrders(book),...(book?.queue??[])]) {
         if(order?.type==="GO" && order.target) {
             const {x,y,z}=order.target;
             pose={...pose,x,y,altitude:z??pose.altitude,plannedMove:true,heading:bearing(pose,{x,y})};
@@ -209,7 +210,7 @@ export function objectActions(marker,selected,state,commandsFor) {
 }
 
 export function onlyMove(book) {
-    const all=[book?.current,...(book?.queue??[])].filter(Boolean);
+    const all=[...runningOrders(book),...(book?.queue??[])].filter(Boolean);
     return all.length===1 && all[0].type==="GO"?all[0]:null;
 }
 

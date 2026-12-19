@@ -17,6 +17,50 @@ export function locatorCoverage(views, legacyRadius) {
         return radius>0?[{...locator.position,radius}]:[];
     });
 }
+// The snapshot never carries a hidden aim target. Interpolate only the reported axes.
+export function weaponPose(source) {
+    if (!Number.isFinite(source?.weaponHeadingRadians)) return {};
+    return { weaponHeadingRadians:source.weaponHeadingRadians,
+        weaponElevationRadians:source.weaponElevationRadians ?? 0, lastShotTick:source.lastShotTick ?? null };
+}
+
+export function runningOrders(orders) {
+    return orders?.running ?? (orders?.current ? [orders.current] : []);
+}
+
+function turnDelta(a,b) {
+    const d=b-a;
+    const turn=Math.atan2(Math.sin(d),Math.cos(d));
+    return Math.abs(Math.abs(turn)-Math.PI)<1e-6 ? Math.PI : turn;
+}
+
+function weaponTrack(m,previous,time,tick) {
+    if (m.kind==="wreck" || !Number.isFinite(m.weaponHeadingRadians)) return null;
+    if (previous && tick < previous.tick) return previous;
+    const yaw=m.weaponHeadingRadians, pitch=m.weaponElevationRadians??0;
+    const last=m.lastShotTick??-1;
+    if (previous && previous.yaw===yaw && previous.pitch===pitch && previous.last===last) {
+        previous.tick=tick;
+        return previous;
+    }
+    const current=previous && weaponFrame(previous,time);
+    const from=current?.weaponHeadingRadians ?? yaw;
+    const rise=current?.weaponElevationRadians ?? pitch;
+    const turn=turnDelta(from,yaw);
+    const duration=Math.min(150,150*Math.max(Math.abs(turn),Math.abs(rise-pitch))/Math.PI);
+    const fired=previous && last>previous.last && (!Number.isFinite(tick) || tick-last<=60);
+    return {tick,start:time,duration,from,rise,turn,yaw,pitch,last,
+        flashAt:fired ? time+duration : previous?.flashAt ?? -Infinity};
+}
+
+function weaponFrame(g,time) {
+    const t=g.duration ? Math.min(1,Math.max(0,(time-g.start)/g.duration)) : 1;
+    const age=time-g.flashAt;
+    return { weaponHeadingRadians:t===1?g.yaw:g.from+g.turn*t,
+        weaponElevationRadians:g.rise+(g.pitch-g.rise)*t,
+        muzzleFlash:age>=0 && age<130 ? 1-age/130 : 0 };
+}
+
 const FOOTPRINT_FIELDS = { width:"widthMeters", depth:"depthMeters", radius:"radiusMeters", altitude:"altitudeMeters" };
 
 function contactGeometry(contact) {
@@ -58,7 +102,7 @@ export function withObservedObjects(scene, state) {
         const seen = state.contacts?.find(entry=>entry.id===contact.id);
         const shape = seen?.recoverable ? "wreck" : kind;
         markers.push({...contact.position,...contactGeometry(contact),kind:shape,team,objectId:contact.id,pileId,
-            isDrone, heading:seen?.headingRadians, label:kind==="workshop"?"Цех сборки":kind === "center" ? "Главный центр" :
+            isDrone, heading:seen?.headingRadians,...weaponPose(seen), label:kind==="workshop"?"Цех сборки":kind === "center" ? "Главный центр" :
                 kind === "artifact" ? "Артефакт" : undefined});
     }
     return {...scene,markers};
@@ -67,9 +111,12 @@ export function withObservedObjects(scene, state) {
 /** Targets are available only for orders issued by this client and matched to a server receipt. */
 export function mapOrders(state, receipts, selection, now) {
     if (state?.phase !== "RUNNING") return [];
-    const active = new Map((state.arena?.units ?? []).filter(u=>u.activeOrderId!=null).map(u=>[u.activeOrderId,u.id]));
-    const campaignId = state.active?.id ?? state.drone?.active?.id;
-    if (campaignId != null) active.set(campaignId,receipts.get(campaignId)?.unitId);
+    const active=new Map();
+    for (const u of state.arena?.units ?? [])
+        for (const id of u.activeOrderIds ?? [u.activeOrderId]) if (id!=null) active.set(id,u.id);
+    for (const order of state.running ?? [state.active ?? state.drone?.active]) {
+        if (order) active.set(order.id,receipts.get(order.id)?.unitId);
+    }
     const orders = [];
     for (const [id,order] of receipts) {
         if (active.has(id)) order.seenActive = true;
@@ -101,15 +148,17 @@ export class MapMotion {
         for(const m of scene.markers) {
             if(m.stale || !(m.unitId || m.isDrone || m.kind==="wagon" || m.kind==="evader"))continue;
             const key=markerKey(m), old=previous.get(key);
+            const gun=weaponTrack(m,old?.gun,time,scene.tick);
             const to={x:m.x,y:m.y,heading:m.heading,course:m.course};
             if(old && Object.keys(to).every(k=>to[k]===old.to[k])) {
+                old.gun=gun;
                 this.tracks.set(key,old);
                 continue;
             }
             const dt=old?time-old.start:0;
             const jump=!old || dt>500 || Math.hypot(m.x-old.to.x,m.y-old.to.y)>10;
             const duration=jump?0:Math.min(180,Math.max(34,dt));
-            this.tracks.set(key,{from:jump?to:this.pose(old,time),to,start:time,duration});
+            this.tracks.set(key,{from:jump?to:this.pose(old,time),to,start:time,duration,gun});
         }
     }
     pose({from,to,start,duration},time) {
@@ -117,7 +166,7 @@ export class MapMotion {
         const t=Math.max(0,(time-start)/duration);
         const turn=k=>{
             const d=to[k]-from[k];
-            return Number.isFinite(d)?from[k]+Math.atan2(Math.sin(d),Math.cos(d))*t:to[k];
+            return Number.isFinite(d)?from[k]+turnDelta(from[k],to[k])*t:to[k];
         };
         return {x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t,heading:turn("heading"),course:turn("course")};
     }
@@ -125,9 +174,12 @@ export class MapMotion {
         this.moving=false;
         const markers=scene.markers.map(m=>{
             const track=this.tracks.get(markerKey(m));
-            if(!track || time>=track.start+track.duration)return m;
+            if(!track)return m;
+            const g=track.gun;
+            const turning=g && (time<g.start+g.duration || time<g.flashAt+130);
+            if(!turning && time>=track.start+track.duration)return m;
             this.moving=true;
-            return {...m,...this.pose(track,time)};
+            return {...m,...this.pose(track,time),...(g?weaponFrame(g,time):{})};
         });
         return this.moving?{...scene,markers}:scene;
     }

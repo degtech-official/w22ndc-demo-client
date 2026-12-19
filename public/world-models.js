@@ -1,10 +1,12 @@
+import {attachFittings} from "./mount-hardware.js";
+import {turretPose,barrelPose,weaponGeometry} from "./mount-plan.js";
 import {modelMounts,obstacleKind,starter,worldNames} from "./model-layout.js";
 
 export const partNames = {
     "hull-xs":"Корпус XS","hull-s":"Корпус S","hull-m":"Корпус M","hull-l":"Корпус L",
     jet:"Полётный двигатель","motor-light":"Лёгкий электродвигатель","motor-heavy":"Мощный электродвигатель",
     cell:"Аккумулятор","traction-cell":"Тяговый аккумулятор",cpu:"Процессор",
-    wave:"WaveSpeedlink",locator:"Локатор","camera-photo":"Фотокамера","camera-video":"Видеокамера",
+    wave:"WaveSpeedlink",locator:"Локатор",
     manipulator:"Манипулятор","training-gun":"Учебный излучатель","ammo-training":"Учебный магазин",
     "gun-light":"Лёгкий модуль","gun-medium":"Средний модуль","gun-heavy":"Тяжёлый модуль",
     "tool":"Мультитул",
@@ -45,23 +47,8 @@ export function markerModel(m) {
     if(m.kind==="wreck")return "scrap";
     return null;
 }
-export function cameraModel(shape,model) {
-    const {kind,id,widthMeters:w,depthMeters:d,heightMeters:h}=shape;
-    if(kind==="DRONE"){
-        const parts=installedParts(model);
-        return parts.length?parts:model?.xsHull?["hull-xs",...(model.battery?["cell"]:[])]:null;
-    }
-    if(kind==="WALL"){
-        // Debug frames also expose the FFA workshop as its FieldLayout.shop collision solid.
-        if(w===5&&d===5&&h===4)return "workshop";
-        return obstacleKind(w,d,h);
-    }
-    if(kind==="PILE")return pileKey(id);
-    if(kind==="TARGET"&&id?.startsWith("artifact:"))return "artifact";
-    return ({CENTER:"center",WORKSHOP:"workshop",PAD:"pad",TRAILER:"trailer",TARGET:"target",HILL:"hill"})[kind]??null;
-}
 const colors={BLUE:"#3798ff", RED:"#ff344e", GREEN:"#30de80", AMBER:"#ffb935"};
-const templates=new Map();
+const templates=new Map(), fittingTemplates=new Map();
 const types={
     "MULTITOOL":"tool",
     "ARMOR":"plate",
@@ -75,7 +62,7 @@ const types={
     "FLYWHEEL":"rotor",
     "REGULATOR":"regulator",
     "RING":"bearing",
-    FLIGHT_ENGINE:"jet",PROCESSOR:"cpu",LOCATOR:"locator",PHOTO_CAMERA:"camera-photo",VIDEO_CAMERA:"camera-video",
+    FLIGHT_ENGINE:"jet",PROCESSOR:"cpu",LOCATOR:"locator",
     WAVESPEEDLINK_MODULE:"wave",MANIPULATOR:"manipulator",TRAINING_GUN:"training-gun",AMMO_MAGAZINE:"ammo-training",
     LIGHT_GUN:"gun-light",MEDIUM_GUN:"gun-medium",HEAVY_GUN:"gun-heavy",LIGHT_AMMO:"ammo-light",MEDIUM_AMMO:"ammo-medium",
     HEAVY_AMMO:"ammo-heavy",CONVEYOR_COMPONENTS:"conveyor-components",BRIDGE_CRANE:"bridge-crane",SCRAP:"scrap",ARTIFACT:"artifact"};
@@ -127,36 +114,10 @@ function matte(material, color) {
     }
     return m;
 }
-// Temporary silhouettes use the mounting dimensions of the actual parts.
-const schematic={
-    "gun-precision":[1.36,.714,.842],
-    "ammo-ap":[.7,.47,.362],
-    "tool":[0.4583,0.4583,0.3],
-    "plate":[1.4142,1.4142,0.3],
-    "plate-light":[0.2,0.2,0.05],
-    "anti-air":[0.4648,0.4648,0.3],
-    "ammo-aa":[0.3162,0.3162,0.3],
-    "contact":[0.469,0.469,0.3],
-    "drop":[0.5,0.5,0.3],
-    "art":[1.5492,1.5492,0.3],
-    "ammo-art":[0.8062,0.8062,0.3],
-    "press":[3.4641,3.4641,0.3],
-    "rotor":[1.0954,1.0954,0.3],
-    "regulator":[1.0954,1.0954,0.3],
-    "bearing":[1.0954,1.0954,0.3]
-};
 async function load(three,kind,tier) {
     const world=Object.hasOwn(worldNames,kind);
     if(!world&&!Object.hasOwn(partNames,kind))throw Error("Unknown model "+kind);
     const key=world?"world/"+kind+(tier==="distant"?"-far":""):tier+"/"+kind;
-    if (!templates.has(key) && Object.hasOwn(schematic,kind)) {
-        const [length,width,height]=schematic[kind];
-        const size=new three.Vector3(length,height,width);
-        const material=new three.MeshStandardMaterial({color:kind==="plate"?0x7897ad:kind==="plate-light"?0x7ac8bf:0xd9a45b,roughness:.72});
-        const scene=new three.Mesh(new three.BoxGeometry(length,height,width),material);
-        scene.position.y=height/2;
-        templates.set(key,{scene,size,variants:new Map()});
-    }
     if (!templates.has(key)) {
         const url = new URL("./models/"+key+".glb", import.meta.url);
         const loading=new three.GLTFLoader().loadAsync(url.href).then(({scene})=>{
@@ -185,56 +146,58 @@ async function instance(three,kind,team,tier) {
     }
     const root=new three.Group();
     root.add(variants.get(key).clone(true));root.userData.size=size;
-    root.userData.mounts=scene.children[0]?.userData.collectorMounts;
     return root;
 }
 async function assemble(three,parts,team,tier) {
+    const plan=modelMounts(parts);
+    if(!plan){
+        // No known frame (or an ambiguous two-hull observation). Only draw
+        // the identified item; never invent equipment for a hidden contact.
+        return parts.length?instance(three,parts.find(k=>k.startsWith("hull-"))??parts[0],team,tier):new three.Group();
+    }
+    const root=new three.Group();
     const items=await Promise.all(parts.map(key=>instance(three,key,team,tier)));
-    const root=new three.Group(), hullIndex=parts.findIndex(k=>k.startsWith("hull-"));
-    if(hullIndex<0) return items[0]??root;
-    const hull=items[hullIndex], h=hull.userData.size;
-    // Use the same physical sockets as the C++ assembly, regardless of inventory order.
-    // Custom builds with unmatched parts still use the general layout below.
-    const layout=modelMounts(parts,hull.userData.mounts);
-    if(layout){
-        items.forEach((item,i)=>{
-            item.position.fromArray(layout[i].at);
-            item.rotation.y=layout[i].yaw;
-            item.scale.setScalar(layout[i].scale??1);
-            root.add(item);
-        });
-        return root;
-    }
-    const trackLift=items.reduce((height,item,i)=>/^(left|right)-/.test(parts[i])?Math.max(height,item.userData.size.y*.32):height,0);
-    hull.position.y=trackLift;root.add(hull);
-    const counts=new Map();
-    const deck=parts.map((k,i)=>i!==hullIndex&&!/^(left-|right-|manipulator|jet$)/.test(k)?i:-1).filter(i=>i>=0);
-    const columns=Math.max(1,Math.ceil(Math.sqrt(deck.length*h.x/h.z)));
-    const rows=Math.max(1,Math.ceil(deck.length/columns));
-    for (let i=0;i<items.length;i++){
-        if(i===hullIndex)continue;
-        const k=parts[i], item=items[i],size=item.userData.size;
-        const n=counts.get(k)??0;counts.set(k,n+1);
-        if(/^(left|right)-/.test(k)){
-            const count=parts.filter(s=>s===k).length;
-            item.position.set(((n+.5)/count-.5)*h.x,0,(k.startsWith("left")?-1:1)*(h.z/2+size.z*.20));
-        }else if(k==="manipulator"){
-            item.position.set(h.x*.45+size.x*.30,trackLift+h.y*.30,(n%2?1:-1)*h.z*.36);
-            item.rotation.y=(n%2?-1:1)*.12;
-        }else if(k==="jet"){
-            const count=parts.filter(s=>s===k).length;
-            const a=(n+.5)*2*Math.PI/count;
-            item.position.set(Math.cos(a)*h.x*.35,trackLift+h.y*.14,Math.sin(a)*h.z*.44);
-        }else{
-            const slot=deck.indexOf(i);
-            item.position.set(((slot%columns+.5)/columns-.5)*h.x*.88,trackLift+h.y*.43,
-                ((Math.floor(slot/columns)+.5)/rows-.5)*h.z*.78);
-        }
-        // Sub-pixel deck electronics disappear at the distant tier. Keep their slots reserved.
-        if(tier!=="distant" || Math.max(size.x,size.y,size.z)>=Math.max(h.x,h.z)*.07) root.add(item);
-    }
+    items.forEach((item,i)=>{
+        const {at,yaw,roll=0,tilt=0,scale,slot,key}=plan[i];
+        item.position.fromArray(at);
+        item.rotation.set(roll,yaw,tilt);
+        item.scale.setScalar(scale);
+        item.name=key;
+        item.userData.socket=slot;
+        if(slot==="turret")item.userData.turret=plan[i];
+        root.add(item);
+    });
+    const frame=items[plan.findIndex(p=>p.slot==="frame")];
+    await attachFittings(three,frame,plan,tier==="distant",fittingTemplates);
     return root;
 }
+// A cached assembly may be shared by different contacts. Always apply an
+// absolute pose, including the neutral pose of a plain catalogue preview.
+export function aimModel(three,root,pose) {
+    const turrets=root.children[0]?.children.filter(item=>item.userData.turret) ?? [];
+    const lit=[];
+    for(const node of turrets) {
+        const p=node.userData.turret;
+        const {at,yaw}=turretPose(p,pose?.turn??0);
+        node.position.fromArray(at);
+        node.rotation.y=yaw;
+        const barrel=node.getObjectByName("Elevation");
+        if(barrel) {
+            const elevation=barrelPose(p.key,pose?.pitch,pose?.flash);
+            barrel.position.fromArray(elevation.at);
+            barrel.rotation.z=elevation.tilt;
+        }
+        if(pose?.flash>0) {
+            const {muzzle}=weaponGeometry[p.key];
+            const origin=barrel??node;
+            const port=new three.Vector3().fromArray(muzzle);
+            lit.push(origin.localToWorld(port));
+            if(p.key==="anti-air")lit.push(origin.localToWorld(new three.Vector3(muzzle[0],muzzle[1],-muzzle[2])));
+        }
+    }
+    return lit;
+}
+
 // size is the desired footprint, null normalizes a preview. "native" retains metres.
 export async function makeAsset(three,kind,team,size="native",tier="game") {
     const parts=Array.isArray(kind)?kind:null;

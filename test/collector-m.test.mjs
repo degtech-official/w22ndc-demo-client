@@ -48,11 +48,17 @@ for (const tier of ["game","distant"]) {
         assert.equal(parts[3].position.z,-parts[4].position.z);
         assert.equal(parts[3].position.y,0);
         model.updateMatrixWorld(true);
-        const hull=bounds(parts[0]),unit=bounds(model);
+        // The child beside the original frame is a single batch of axle
+        // carriers and feet, which correctly extends below the hull.
+        const [frame,brackets]=parts[0].children;
+        assert.ok(brackets.userData.fittings);
+        const hull=bounds(frame),unit=bounds(model);
         close(hull.getCenter(new three.Vector3()).x,0);
         close(hull.getCenter(new three.Vector3()).z,0);
-        close(hull.min.y-unit.min.y,.51);
-        close(unit.max.z-unit.min.z,2.936);
+        close(hull.min.y-unit.min.y,.535);
+        close(unit.max.z-unit.min.z,2*(1+.032+.56));
+        close(bounds(parts[3]).min.y,unit.min.y);
+        close(bounds(parts[4]).min.y,unit.min.y);
         const pivots=parts.slice(-2).map(p=>p.getObjectByName("Link_1"));
         assert.ok(pivots.every(Boolean));
         pivots[0].rotation.z=.34;
@@ -63,7 +69,7 @@ for (const tier of ["game","distant"]) {
         const upgrade=await makeAsset(local,["locator",...starter].reverse(),"RED","native",tier);
         const added=upgrade.children[0].children;
         assert.equal(added.length,11);
-        assert.equal(added.at(-1).position.y,.933);
+        close(added.at(-1).position.y,.535+.457+.252);
         assert.equal(added.at(-2).rotation.y,parts[0].rotation.y);
         close(added[0].getObjectByName("Link_1").rotation.z,0);
     });

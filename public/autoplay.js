@@ -1,7 +1,7 @@
 const SCAN_STEP_METERS = 20;
 // Interaction limits and serviceability come from the documented mission rules.
 const PILE_REACH_METERS = 3.2;
-const WORKSHOP_REACH_METERS = 6.5;
+const WORKSHOP_REACH_METERS = 11;
 const LEGACY_SERVICEABLE_CONDITION = 21;
 const TWO_PI = 2 * Math.PI;
 
@@ -175,7 +175,19 @@ export async function playMission(scenario, game) {
             } else {
                 const { cargoAreaM2, cargoCapacityM2 } = game.state();
                 const tow = part.towOnly || cargoAreaM2 + part.areaM2 > cargoCapacityM2 + 1e-9;
-                await action(tow ? "HITCH" : "PUT_CARGO");
+                if (!tow) await action("PUT_CARGO");
+                else {
+                    let result = await game.command({type:"HITCH"});
+                    if (result.outcome === "HITCH_BLOCKED" && !game.state().wagons?.length) {
+                        const towards = bearing(collector(), source.position);
+                        for (const turn of [-.55,.55,-1.1,1.1,-1.75,1.75,-2.35,2.35]) {
+                            await action("TURN", {headingRadians:towards+turn});
+                            result = await game.command({type:"HITCH"});
+                            if (result.outcome !== "HITCH_BLOCKED") break;
+                        }
+                    }
+                    if (result.outcome !== "DONE") throw new Error("HITCH · " + result.outcome);
+                }
             }
         }
         throw new Error("Разбор кучи остановлен. Можно продолжить вручную.");
@@ -244,7 +256,7 @@ export async function playMission(scenario, game) {
         if(!shop) throw new Error("Не удалось получить координаты цеха.");
         await approach(shop, WORKSHOP_REACH_METERS);
         const exit=game.state().workshopExit;
-        if(exit && distance(collector(),exit)<3) await navigate("COLLECTOR",{x:shop.x+6,y:shop.y-6},collector);
+        if(exit && distance(collector(),exit)<3) await navigate("COLLECTOR",{x:exit.x+1,y:exit.y-4},collector);
         await action("UNLOAD");
     }
     game.progress("Автопрохождение · сборка дрона");

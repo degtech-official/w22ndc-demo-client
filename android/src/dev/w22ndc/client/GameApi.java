@@ -56,9 +56,6 @@ final class GameApi {
         boolean join = pvp && "/join-room".equals(operation) && "POST".equals(method);
         boolean joinCode = "/join-code".equals(operation) && "POST".equals(method);
         boolean advance = "/advance".equals(operation) && "POST".equals(method);
-        boolean cameraLesson = "camera-training".equals(mission);
-        boolean photo = cameraLesson && "/camera-photo".equals(operation) && ("POST".equals(method) || "GET".equals(method));
-        boolean aim = (cameraLesson || ffa) && "/camera-aim".equals(operation) && "POST".equals(method);
         boolean workshop = "/workshop-actions".equals(operation) && "POST".equals(method);
         var queue=QUEUE.matcher(operation);
         var unitOrders = UNIT_ORDERS.matcher(operation);
@@ -87,15 +84,14 @@ final class GameApi {
         } else if ("/missions".equals(operation) && "POST".equals(method)) {
             if (!"recon".equals(mission) && !"assembly".equals(mission) && !"training-range".equals(mission)
                 && !"wave-speedlink".equals(mission) && !"part-condition".equals(mission)
-                && !"recovery".equals(mission) && !cameraLesson && !pvp) {
+                && !"recovery".equals(mission) && !pvp) {
                 return error(400, "INVALID_CONNECTION");
             }
             path = "/games";
-            boolean debug = ffa && "{\"debug\":true}".equals(json);
-            data = (ffa ? (debug ? "{\"mode\":\"ffa\",\"debug\":true,\"publicRoom\":false}" : "{\"mode\":\"ffa\"}")
+            data = (ffa ? "{\"mode\":\"ffa\"}"
                 : pvp ? "{\"mode\":\"pvp\"}" : "{\"mode\":\"campaign\",\"campaign\":{\"mission\":\"" + mission + "\"}}")
                 .getBytes(StandardCharsets.UTF_8);
-            if (json!=null && !json.isEmpty() && !"{\"debug\":true}".equals(json)) {
+            if (json!=null && !json.isEmpty()) {
                 if (json.length()>MAX_ORDER_BYTES) return error(413,"REQUEST_TOO_LARGE");
                 data=json.getBytes(StandardCharsets.UTF_8);
             }
@@ -120,12 +116,10 @@ final class GameApi {
                 path = "/rooms/start";
             } else if (pvp && "/resign".equals(operation) && "DELETE".equals(method)) {
                 path = "/center/link";
-            } else if (photo) {
-                path = "/camera/photo";
             } else if (scan) {
                 path = "/locators/" + locator.group(1) + "/report";
-            } else if (aim || workshop || orders || queue.matches() && ("GET".equals(method) || "POST".equals(method)) || advance || "POST".equals(method) && inspection.matches()) {
-                path = queue.matches() ? "/units/"+queue.group(1)+"/queue" : inspection.matches() ? "/locators/"+inspection.group(1)+"/drones/query" : advance ? "/campaign/advance" : aim ? "/camera/aim" : workshop ? "/workshop/actions" : "/units/" + unitOrders.group(1) + "/orders";
+            } else if (workshop || orders || queue.matches() && ("GET".equals(method) || "POST".equals(method)) || advance || "POST".equals(method) && inspection.matches()) {
+                path = queue.matches() ? "/units/"+queue.group(1)+"/queue" : inspection.matches() ? "/locators/"+inspection.group(1)+"/drones/query" : advance ? "/campaign/advance" : workshop ? "/workshop/actions" : "/units/" + unitOrders.group(1) + "/orders";
                 if ("POST".equals(method)) {
                     if (json == null || json.length() > MAX_ORDER_BYTES) {
                         return error(400, "INVALID_ORDER");
@@ -162,7 +156,7 @@ final class GameApi {
             connection.setConnectTimeout(TIMEOUT_MS);
             connection.setReadTimeout(TIMEOUT_MS);
             connection.setRequestMethod(method);
-            connection.setRequestProperty("Accept", photo ? "image/jpeg, application/json" : "application/json");
+            connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent", "W22NDC-Android");
             if (!versionRequest && !"/public/maps".equals(path) && !rooms && !join && !joinCode && !"/missions".equals(operation)) {
                 connection.setRequestProperty("Authorization", "Bearer " + token);
@@ -186,15 +180,6 @@ final class GameApi {
             try (InputStream input = status >= 400 ? connection.getErrorStream() : connection.getInputStream()) {
                 if (input == null) return new Reply(status, "");
                 byte[] bytes = readBody(input);
-                if (photo && status == 200) {
-                    if (connection.getContentType() == null || !connection.getContentType().startsWith("image/jpeg")) {
-                        return error(502, "GAME_SERVER_RESPONSE");
-                    }
-                    String tick = connection.getHeaderField("X-Game-Tick");
-                    if (tick == null || !tick.matches("[0-9]{1,19}")) tick = "";
-                    String jpeg = java.util.Base64.getEncoder().encodeToString(bytes);
-                    return new Reply(status, "{\"jpeg\":\"" + jpeg + "\",\"tick\":\"" + tick + "\"}");
-                }
                 return new Reply(status, new String(bytes, StandardCharsets.UTF_8));
             }
         } finally {

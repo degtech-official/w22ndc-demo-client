@@ -40,7 +40,7 @@ export function projectLocatorView(summary, observations, previous) {
     }));
     const pile = objects.find(item => item.kind === "PILE");
     const target = objects.find(item => item.kind === "TARGET");
-    const orders = { active: facts?.orders.active, pendingCount: facts?.orders.pending ?? 0, lastOutcome: facts?.orders.last };
+    const orders = { active: facts?.orders.active, running: facts?.orders.running, pendingCount: facts?.orders.pending ?? 0, lastOutcome: facts?.orders.last };
     const equipment = Object.fromEntries([...Object.entries(aircraft),...Object.entries(ground)].map(([id,unit]) =>
         [id,unit.systems?.parts ?? unit.build?.parts ?? []]));
     const core = { ...orders, equipment, tick: Math.max(previous?.tick ?? 0, ...observations.map(view => view.tick)),
@@ -54,14 +54,13 @@ export function projectLocatorView(summary, observations, previous) {
                 visibleParts: pile?.position, visiblePartsId: pile && Number(pile.id.split(":")[1]),
                 visiblePartsRadiusMeters: pile?.radiusMeters } };
     }
-    if (scenario === "wave-speedlink" || scenario === "camera-training") {
-        const flyer = aircraft.pursuer ?? aircraft.relay;
+    if (scenario === "wave-speedlink") {
+        const flyer = aircraft.pursuer;
         const units = Object.entries(aircraft).map(([id, drone]) => ({ id,
             abilities: drone.speedlinkLinked ? ["WAVESPEEDLINK"] : [] }));
-        return { ...core, units, collector:ground.collector?.position, pursuer: aircraft.pursuer?.position, relay: aircraft.relay?.position,
+        return { ...core, units, collector:ground.collector?.position, pursuer: aircraft.pursuer?.position,
             altitudeMeters: flyer?.altitudeMeters, systems: flyer?.systems, visibleTarget: target,
             speedlinkLinked: flyer?.speedlinkLinked,
-            camera: observations.findLast(view => view.locator.camera)?.locator.camera,
             captureTicks: facts?.capture?.ticks, requiredTicks: facts?.capture?.requiredTicks ?? 0 };
     }
     if (scenario === "recovery") {

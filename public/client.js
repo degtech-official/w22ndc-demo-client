@@ -3,18 +3,16 @@ import {createMenu} from "./menu.js";
 import { installedParts, partKey, markerModel } from "./world-models.js";
 import { drawTacticalMap,drawOverview,portrait,legendSymbol } from "./tactical-map.js";
 import { MAP_SYMBOLS, TEAM_COLORS, footprintScreenBounds, unitMarker, unitSymbol, walkingXS, separateContacts } from "./tactical-symbols.js";
-import { MapMotion,mapOrders, withObservedObjects,markerKey,inSight,locatorCoverage } from "./tactical-scene.js";
+import { MapMotion,mapOrders,weaponPose,runningOrders, withObservedObjects,markerKey,inSight,locatorCoverage } from "./tactical-scene.js";
 import {createFieldPanel} from "./field-panel.js";
 import { partLoadout,selectionFacts } from "./selection-hud.js";
 import { ffaRules } from "./ffa-rules.js";
 import { afterQueue, dockOrders, plannedGrip, objectActions, onlyMove, OrderDispatcher, putBeside, routeApproach } from "./map-actions.js";
 import { android, requestOnAndroid } from "./android-transport.js";
 import { bindSteering, Speedlink, WaveOrders } from "./speedlink.js";
-import { CameraPanel, CAMERA_MISSION } from "./camera.js";
 import { projectLocatorView } from "./locator-view.js";
 import { DRAG_THRESHOLD, formation, hitMarker, rectangle, toWorld, unitsInRectangle } from "./map-controls.js";
 import { DroneModels, teamColor as modelTeamColor } from "./drone-models.js";
-import { DebugCameraPanel } from "./debug-camera.js";
 
 const form = document.querySelector("#connection");
 const statusLabel = document.querySelector("#connection-status");
@@ -99,8 +97,6 @@ const speedlinkInputs = document.querySelector("#speedlink-inputs");
 const startControl = document.querySelector("#speedlink-control");
 const startObserve = document.querySelector("#speedlink-observe");
 const closeLink = document.querySelector("#speedlink-close");
-const cameraPanel = new CameraPanel(gameRequest, !!android);
-const debugCamera = new DebugCameraPanel(gameRequest, !!android);
 const RECOVERY = "recovery";
 const PVP = "artifact-hunt", FFA = "ffa";
 const competitive = scenario => scenario === PVP || scenario === FFA;
@@ -111,7 +107,7 @@ const ffaLobbyStatus = document.querySelector("#ffa-lobby-status");
 
 const unitOptions = [...unit.options].map(option => [option.value,option.textContent]);
 const FFA_UNIT = {SCOUT:"Разведдрон",COLLECTOR:"Сборщик",LIGHT:"Лёгкий боевой дрон",MEDIUM:"Средний гусеничный",
-    LARGE:"Тяжёлый танк",DEBUG_SCOUT:"DEBUG_SCOUT"};
+    LARGE:"Тяжёлый танк"};
 const serverInput = form.elements.server;
 const webVersion = document.querySelector('meta[name="w22ndc-web"]')?.content;
 const web = webVersion ? await import("./web-transport.js") : null;
@@ -191,7 +187,6 @@ const PART_NAME = {
     HULL: "Корпус", FLIGHT_ENGINE: "Лётный двигатель", POWER_CELL: "Блок питания",
     PROCESSOR: "Процессор", LOCATOR: "Локатор", TRAINING_GUN: "Учебное орудие",
     AMMO_MAGAZINE: "Магазин с боезапасом", WAVESPEEDLINK_MODULE: "Модуль WaveSpeedlink", SCRAP: "Лом",
-    PHOTO_CAMERA: "Фотомодуль", VIDEO_CAMERA: "Видеомодуль",
     GROUND_ENGINE: "Наземный двигатель", LEFT_TRACK: "Левая гусеница", RIGHT_TRACK: "Правая гусеница", ARTIFACT:"Артефакт",
     LIGHT_GUN: "Лёгкое орудие", MEDIUM_GUN: "Среднее орудие", HEAVY_GUN: "Тяжёлое орудие",
     LIGHT_AMMO: "Лёгкий боезапас", MEDIUM_AMMO: "Средний боезапас", HEAVY_AMMO: "Тяжёлый боезапас",
@@ -236,19 +231,16 @@ let lastGroup = null;
 let inspectedUnits = new Map();
 let inspectionRequest = null;
 const hud = Object.fromEntries(["selection-title","selection-side","selection-icons","selection-facts","selection-equipment","part-description",
-    "map-attack","map-scan","map-center","map-multi","map-workshop","map-cargo-actions","map-link","map-optics"].map(id=>[id,document.getElementById(id)]));
+    "map-attack","map-scan","map-center","map-multi","map-workshop","map-cargo-actions","map-link"].map(id=>[id,document.getElementById(id)]));
 const battleNav=document.querySelector("#battle-nav");
 const fieldDialog=document.querySelector("#field-dialog");
 const content=document.querySelector("#field-content");
-const cameraButton=document.querySelector("#open-camera");
 let restorePanels=[];
 function restoreField() {
     for (const restore of restorePanels) restore();
     restorePanels=[];
     content.replaceChildren();
     delete fieldDialog.dataset.panel;
-    if (android && session) cameraPanel.sync(session,session.latest,false);
-    if (debugCamera.socket) debugCamera.stop();
 }
 function openPanel(title,...panels) {
     if (!session || fieldDialog.open) return;
@@ -282,10 +274,6 @@ document.querySelector("#open-help").onclick=()=>{
     help.open=true;
     openPanel("Цель и управление",document.querySelector(".battle-objective"),help,document.querySelector(".campaign-card"));
     renderLegend();
-};
-cameraButton.onclick=()=>{
-    openPanel("Камера",debugCamera.panel,document.querySelector("#camera-panel"));
-    cameraPanel.sync(session,session.latest,true);
 };
 function showBattleScreen(name) {
     if (fieldDialog.open) fieldDialog.close();
@@ -400,7 +388,6 @@ function selectedFlyer(state) {
     if (session?.scenario===FFA) return state?.arena?.units.find(actor=>actor.id===unit.value);
     if (state?.competitive) return competitiveActor(state);
     if (session?.scenario === "recon") return unit.value === "SCOUT" ? state?.drone : null;
-    if (session?.scenario === CAMERA_MISSION) return unit.value === "RELAY" ? { position: state?.relay, altitudeMeters: state?.altitudeMeters } : null;
     if (session?.scenario === "wave-speedlink") return unit.value === "PURSUER" ? { position: state?.pursuer, altitudeMeters: state?.altitudeMeters } : null;
     if (session?.scenario === RECOVERY) return unit.value === "RELAY" ? state?.relay : null;
     if (unit.value === "COLLECTOR" || !state) return null;
@@ -494,11 +481,14 @@ function observation(state, scenario) {
     const equipped = scene.markers.map(marker => {
         const equipped=state.equipment?.[marker.unitId];
         const unit = unitsById.get(marker.unitId);
-        return { ...marker,parts:equipped?.length ? equipped.map(partKey).filter(Boolean) : marker.parts,
-            wave:marker.wave ?? !!unit,locator:marker.locator ?? unit?.locator,weapon:marker.weapon ?? unit?.orders.includes("FIRE"),
+        const info=session.sensorDetails?.get(droneId(marker));
+        const pose=marker.kind!=="wreck" && marker.weaponHeadingRadians==null ? weaponPose(info) : {};
+        return { ...marker,...pose,parts:equipped?.length ? equipped.map(partKey).filter(Boolean) : marker.parts,
+            wave:marker.wave ?? !!unit,locator:marker.locator ?? unit?.locator,
+            weapon:marker.weapon ?? unit?.orders.some(type=>type==="FIRE" || type==="SALVO"),
             team:marker.team ?? (!state.competitive && marker.unitId ? "BLUE" : undefined) };
     });
-    const observed = withObservedObjects({...scene,markers:equipped},state);
+    const observed = withObservedObjects({...scene,tick:state.tick,markers:equipped},state);
     const views=session.wire?.observations ?? [];
     const coverage=locatorCoverage(views,scenario===FFA ? ffaRules.arena.sight : scenario==="wave-speedlink" ? 44 : undefined);
     const connected=new Set(session.units?.map(u=>u.id));
@@ -514,7 +504,7 @@ function observation(state, scenario) {
         const team=state.competitive?.team ?? "BLUE";
         const id=state.competitive?"workshop:"+team:"workshop";
         const building=markers.find(m=>m.objectId===id || m.kind==="workshop" && m.x===shop.x && m.y===shop.y);
-        if (!building) markers.push({...shop,kind:"workshop",width:5,depth:5,objectId:id,team,own:true});
+        if (!building) markers.push({...shop,kind:"workshop",width:12,depth:14,heightMeters:7,objectId:id,team,own:true});
         else Object.assign(building,{team,own:true});
     }
     if (!terrain) return {...observed,markers,coverage};
@@ -541,9 +531,9 @@ function projectScene(state, scenario) {
             hull:drone.role === "COLLECTOR" || drone.role === "MEDIUM" ? "m" : drone.role === "LARGE" ? "l" : undefined,
             airborne:ffa ? drone.altitudeMeters != null : drone.role === "SCOUT",
             altitude:drone.altitudeMeters, locator:drone.locator, wave:drone.wave,
-            xsHull:drone.model?.xsHull ?? (drone.role === "SCOUT" || drone.role === "DEBUG_SCOUT"),
+            xsHull:drone.model?.xsHull ?? (drone.role === "SCOUT"),
             paint:arena.systems?.units[drone.id]?.paint,ffaParts:drone.model?.parts,
-            parts:installedParts(drone.model), battery:drone.model?.battery, team, heading:drone.headingRadians });
+            parts:installedParts(drone.model), battery:drone.model?.battery, team, heading:drone.headingRadians,...weaponPose(drone) });
         for (const enemy of state.opponents) {
             const contact=ffa && state.contacts.find(item=>item.id===enemy.id);
             const affiliation = /^unit:(blue|red|green|amber)-(.*)$/i.exec(enemy.id);
@@ -555,7 +545,7 @@ function projectScene(state, scenario) {
                 targetUnitId:contact?.recoverable ? null : ffa ? enemy.id : enemy.id.slice(5),
                 artifact:!ffa && enemy.id.slice(5)===carrier, xsHull:contact?.model?.xsHull ?? scout,
                 ffaParts:contact?.model?.parts,parts:installedParts(contact?.model), battery:contact?.model?.battery, team:contact ? contact.team : affiliation?.[1].toUpperCase(),
-                heading:contact?.headingRadians,label:base ? "Главный центр" : undefined });
+                heading:contact?.headingRadians,...weaponPose(contact),label:base ? "Главный центр" : undefined });
         }
         for (const pile of state.piles) {
             const revealed = state.artifact?.id === "artifact:pile:" + pile.id;
@@ -580,14 +570,13 @@ function projectScene(state, scenario) {
         for (const pile of state.piles) markers.push({kind:"pile",...pile.position,pileId:pile.id,radius:pile.radiusMeters,label:"Куча "+pile.id});
         return { markers, walls: state.visibleWalls ?? [] };
     }
-    if (scenario === "wave-speedlink" || scenario === CAMERA_MISSION) {
-        const camera = scenario === CAMERA_MISSION;
-        const markers = [["center", state.center?.position], [camera ? "relay" : "pursuer", camera ? state.relay : state.pursuer, camera ? "relay" : "pursuer"],
-            [camera ? "target" : "evader", state.visibleTarget?.position], ["collector", state.collector, "collector"]]
+    if (scenario === "wave-speedlink") {
+        const markers = [["center", state.center?.position], ["pursuer", state.pursuer, "pursuer"],
+            ["evader", state.visibleTarget?.position], ["collector", state.collector, "collector"]]
             .filter(([, point]) => validPoint(point)).map(([kind, point, unitId]) => ({ kind, ...point, unitId,
                 isDrone:kind === "evader", airborne:unitId ? kind !== "collector" : kind === "evader" ? true : undefined,
                 altitude:state.altitudeMeters,xsHull:kind !== "collector",hull:kind === "collector" ? "m" : undefined }));
-        const mark = markers.find(item => item.kind === "target" || item.kind === "evader");
+        const mark = markers.find(item => item.kind === "evader");
         if (mark && state.visibleTarget) Object.assign(mark, {width:state.visibleTarget.widthMeters,
             depth:state.visibleTarget.depthMeters,radius:state.visibleTarget.radiusMeters});
         return { markers, walls: state.visibleWalls ?? [] };
@@ -602,6 +591,7 @@ function projectScene(state, scenario) {
     ].filter(([, point]) => validPoint(point)).map(([kind, point, unitId]) => ({ kind, ...point, unitId, xsHull:kind === "scout",
         airborne:unitId ? kind !== "collector" : undefined,
         hull:kind === "collector" ? "m" : undefined, heading:kind === "collector" ? state.collectorHeadingRadians : undefined,
+        ...weaponPose(kind==="built" ? state.assembledDrone?.weapon : null),
         altitude:kind === "built" ? state.assembledDrone?.altitudeMeters : assembly ? state.scoutAltitudeMeters : state.drone?.altitudeMeters,
         label:kind === "center" ? "Главный центр" : undefined }));
     if (assembly) {
@@ -628,6 +618,7 @@ function drawMap() {
     const { clientWidth: width, clientHeight: height } = canvas;
     if (!width || !height) return;
     displayedScene=motion.frame(scene,performance.now());
+    if (droneModels.panel.open) droneModels.animate(displayedScene.markers.find(m=>markerKey(m)===droneModels.subject));
     if(motion.moving && !animation && !document.hidden) {
         animation=requestAnimationFrame(()=>{animation=null;drawMap();});
     }
@@ -750,8 +741,8 @@ function drawMap() {
         const book=session?.sensorDetails?.get(id)?.orders;
         if(!book || !Array.isArray(book.queue))continue;
         orders=orders.filter(order=>order.unitId!==id);
-        for(const entry of [book.current,...book.queue]) if(entry)
-            orders.push({...entry,unitId:id,active:entry===book.current});
+        for(const entry of runningOrders(book)) orders.push({...entry,unitId:id,active:true});
+        for(const entry of book.queue) orders.push({...entry,unitId:id,active:false});
     }
     drawTacticalMap(context,displayedScene,{xAt,yAt,scale,width,height},mapSelection,orders,inspectedKey);
     context.restore();
@@ -860,7 +851,6 @@ function renderState(state, scenario) {
 }
 
 function endPolling() {
-    debugCamera.sync(null,false);
     resetMapInput();
     if (session) {
         const current = session;
@@ -869,7 +859,6 @@ function endPolling() {
         clearTimeout(current.timer);
         current.controller.abort();
         releaseSpeedlink(current);
-        cameraPanel.sync(null, null);
     }
 }
 
@@ -898,7 +887,7 @@ function updateCampaign(current, state) {
         log[attempt] = {mission:current.scenario, phase:state.phase};
         try { localStorage.setItem(key,JSON.stringify(log)); } catch { /* Stats still work in memory. */ }
     }
-    const results = Object.values(log);
+    const results = Object.values(log).filter(entry => campaignOptions.some(option => option.value === entry?.mission));
     const wins = new Set(results.filter(r => r?.phase === "SUCCEEDED").map(r => r.mission));
     const losses = results.filter(r => r?.phase === "FAILED").length;
     const index = campaignOptions.findIndex(opt => opt.value === current.scenario);
@@ -985,7 +974,6 @@ function updateLobbyMode() {
     if (!pvp) lastCampaignMission = selected;
     const mode = pvp?"pvp":"campaign";
     if (pvp) form.elements.pvpScenario.value=selected;
-    document.querySelector("#debug-match-option").hidden=selected!==FFA;
     if (form.elements.lobbyMode.value !== mode) form.elements.lobbyMode.value = mode;
     for (const option of form.elements.lobbyMode) option.disabled = !!creation;
     form.elements.mission.disabled = !!creation;
@@ -1046,19 +1034,18 @@ function updateControls() {
     }
     resignMatch.hidden = true;
     const pursuit = session?.scenario === "wave-speedlink";
-    const camera = session?.scenario === CAMERA_MISSION;
     const recovery = session?.scenario === RECOVERY;
-    const assembly = !!session && session.scenario !== "recon" && !pursuit && !camera && !recovery;
+    const assembly = !!session && session.scenario !== "recon" && !pursuit && !recovery;
     const range = session?.scenario === "training-range";
     const running = state?.phase === "RUNNING" && state.centerOnline;
     const showCommands = running && !session.observe;
-    const piloting = (camera || recovery) && session.speedlink?.control;
+    const piloting = recovery && session.speedlink?.control;
     const optionEnabled = {
-        SCOUT: !recovery && !camera && !pursuit && (assembly ? !!state?.scout : !!state?.droneLinked),
+        SCOUT: !recovery && !pursuit && (assembly ? !!state?.scout : !!state?.droneLinked),
         PURSUER: pursuit && !session.speedlink?.control && !!state?.pursuer && state.speedlinkLinked !== false,
         COLLECTOR: !!state?.collector,
         COMBAT: range && !!state?.assembledDrone,
-        RELAY: (recovery || camera) && !piloting && (camera ? !!state?.relay && state.speedlinkLinked !== false : !!state?.relay?.speedlinkLinked),
+        RELAY: recovery && !piloting && !!state?.relay?.speedlinkLinked,
         RECOVERED: recovery && state?.stage === "RETURN"
     };
     for (const option of unit.options) {
@@ -1068,7 +1055,7 @@ function updateControls() {
     if (state && !optionEnabled[unit.value]) unit.value = Object.keys(optionEnabled).find(key => optionEnabled[key]) ?? "SCOUT";
     const canSend = showCommands && !session.sending;
     const manual = canSend && optionEnabled[unit.value];
-    controls.hidden = !state || !running || session.observe && !pursuit && !camera && !recovery;
+    controls.hidden = !state || !running || session.observe && !pursuit && !recovery;
     commandRow.hidden = !showCommands;
     recoveryControls.hidden = !showCommands || !recovery || !state?.spares?.length || !state.recovered;
     if (!recoveryControls.hidden) updatePartChoices(spareChoices, state.spares, true);
@@ -1076,21 +1063,18 @@ function updateControls() {
     newMissionButton.disabled = !!creation;
     unit.disabled = !canSend;
     updateMapControls();
-    speedlinkControls.hidden = !pursuit && !camera && !recovery || !running;
+    speedlinkControls.hidden = !pursuit && !recovery || !running;
     speedlinkInputs.hidden = !session?.speedlink?.control || !session.speedlink.stream;
     startControl.hidden = !!session?.observe;
     startControl.disabled = startObserve.disabled = !!(session?.speedlinkOpening
-        || recovery && !state?.relay?.speedlinkLinked || camera && state?.speedlinkLinked === false);
+        || recovery && !state?.relay?.speedlinkLinked);
     closeLink.disabled = !session?.speedlink;
-    cameraPanel.sync(session, state);
     if (!state) return;
 
     missionGoal.textContent = state.phase === "FAILED" ? "Связь с главным центром потеряна."
         : pursuit ? (state.phase === "SUCCEEDED" ? "Цель догнали."
             : session.observe ? "Захват засчитывается после полусекунды в пределах 2 м от цели."
                 : "Держитесь в 2 м от цели полсекунды. Управление стрелками или WASD, высота Q и E.")
-        : camera ? state.phase === "SUCCEEDED" ? "Снимок и трансляция цели приняты."
-            : "Поднимите Связного над стеной. Наведите камеру на оранжевую цель, сделайте снимок и держите её в эфире 5 секунд."
         : recovery ? GOAL[state.stage]
         : assembly ? ((GOAL[state.stage] ?? "") + (session?.scenario === "part-condition" && running
             ? ` Для сборки нужны детали в состоянии от ${state.requiredPartCondition}%.` : ""))
@@ -1108,7 +1092,6 @@ function updateObserverControls(state) {
     newMissionButton.disabled = findRoomsButton.disabled = joinRoomButton.disabled = !!creation;
     if (session?.scenario===FFA && state?.phase==="WAITING") updateFfaLobby(session,state);
     updateMapControls();
-    cameraPanel.sync(session,state,fieldDialog.open && content.contains(document.querySelector("#camera-panel")));
 }
 
 function competitiveStatus(state) {
@@ -1172,7 +1155,6 @@ function updateCompetitiveControls(state) {
     recoveryControls.hidden = true;
     unit.disabled = !control;
     newMissionButton.disabled = !!creation;
-    cameraPanel.sync(session, null);
     resignMatch.hidden = !state || session.observe || !["WAITING","RUNNING"].includes(state.phase);
     resignMatch.textContent = state?.phase === "WAITING" ? "Закрыть комнату" : "Сдаться";
     resignMatch.disabled = !!session.sending;
@@ -1226,7 +1208,6 @@ function updateFfaControls(state) {
     resignMatch.hidden=!active;
     resignMatch.textContent="Сдаться";
     resignMatch.disabled=!!current.sending;
-    cameraPanel.sync(current,null);
     if (state?.phase==="WAITING") updateFfaLobby(current,state);
     missionGoal.textContent=state?.phase==="ELIMINATED"?"Ваш центр уничтожен. Остальные стороны продолжают матч."
         :running?"Уничтожьте главные центры соперников. Отвезите детали к цеху и освободите выезд перед сборкой.":"";
@@ -1336,15 +1317,19 @@ async function openSpeedlink(current, control) {
                 if (current.scenario===FFA) {
                     const arena=current.latest.arena;
                     const position=data.pursuer;
-                    if (arena&&position) renderState({...current.latest,arena:{...arena,units:arena.units.map(actor=>
-                        actor.id===id?{...actor,position,altitudeMeters:data.altitudeMeters??actor.altitudeMeters}:actor)}},FFA);
+                    if (arena&&position && data.tick>=current.latest.tick) renderState({...current.latest,tick:data.tick,
+                        arena:{...arena,units:arena.units.map(actor=>actor.id===id ?
+                            {...actor,...data.weapon,position,altitudeMeters:data.altitudeMeters??actor.altitudeMeters}:actor)}},FFA);
                     return;
                 }
                 current.live = current.scenario === RECOVERY
                     ? data.pursuer && current.latest.relay ? {
                         relay: { ...current.latest.relay, position: data.pursuer, altitudeMeters: data.altitudeMeters }
                     } : null
-                    : current.scenario === CAMERA_MISSION ? { ...data, relay: data.pursuer } : data;
+                    : id==="combat" && data.pursuer && current.latest.assembledDrone ? {
+                        tick:data.tick,assembledDrone:{...current.latest.assembledDrone,position:data.pursuer,
+                            altitudeMeters:data.altitudeMeters, weapon:{...current.latest.assembledDrone.weapon,...data.weapon}}
+                    } : data;
                 renderState({ ...current.latest, ...current.live }, current.scenario);
             },
             ready() {
@@ -1429,11 +1414,6 @@ async function refreshLocatorView(current) {
     const generation = ++current.viewGeneration;
     const summary = await gameRequest("/state", current);
     const scenario = summary?.objectives?.[0]?.id;
-    if (current.debugRequested && summary?.debug!==true) {
-        const error = new Error("Для отладочной комнаты нужен сервер W22NDC 0.0.24 или новее.");
-        error.status = 400;
-        throw error;
-    }
     if ((summary?.mode !== "campaign" && summary?.mode !== "pvp" && summary?.mode !== FFA) || !Object.hasOwn(PHASE_NAME, summary.phase)
             || !missionOptions.some(opt => opt.value === scenario)) {
         const error = new Error("Для подключения нужен игровой сервер с API v2");
@@ -1569,8 +1549,6 @@ function drawObservations(current,summary,scenario,observations) {
             (item.altitudeMeters?" · высота "+item.altitudeMeters.toFixed(1)+" м":"")
         ])));
     }
-    debugCamera.sync(current,scenario===FFA && summary.debug===true &&
-        (summary.phase==="RUNNING" || summary.phase==="ELIMINATED"));
     form.elements.mission.value = scenario;
     const state = projectLocatorView(summary, observations, current.latest);
     if(scenario===RECOVERY) {
@@ -1703,12 +1681,11 @@ async function createMission() {
     updateControls();
     status(competitive(request.scenario) ? "Создаём комнату…" : "Создаём миссию…", "pending");
     try {
-        const debug = request.scenario===FFA && form.elements.debug.checked;
-        const settings=request.scenario===FFA ? {mode:"ffa",...(debug?{debug:true,publicRoom:false}:{})}
+        const settings=request.scenario===FFA ? {mode:"ffa"}
             : request.scenario===PVP ? {mode:"pvp"} : {mode:"campaign",campaign:{mission:request.scenario}};
         const roomName=form.elements.roomName.value.trim();
         if(!roomName)throw new Error("Укажите название комнаты.");
-        const publicRoom=competitive(request.scenario)&&!debug&&form.elements.listed.checked;
+        const publicRoom=competitive(request.scenario)&&form.elements.listed.checked;
         const mission = await gameRequest("/missions",request,"POST",{...settings,roomName,publicRoom,playerName:pilotName.value.trim()});
         if (creation !== request) return;
         const id = mission?.gameId;
@@ -1717,7 +1694,7 @@ async function createMission() {
         }
         form.elements.mission.value = request.scenario;
         beginSession({ server: request.server, scenario: request.scenario, id, token: mission.token, controlCode:mission.controlCode, roomCode:mission.roomCode,
-            observationCode:mission.observationCode, debugRequested:debug });
+            observationCode:mission.observationCode });
     } catch (error) {
         if (creation === request) {
             status(error.status === 404 ? "На этом сервере выбранная миссия недоступна" : error.message, "error");
@@ -2202,7 +2179,8 @@ function updateDroneModels() {
     }
     const kinds=selectedParts.length>1?["assembly",...modelKinds]:[...modelKinds];
     for (const kind of kinds) teams[kind]=marker?.team;
-    droneModels.update(kinds,teams,selectedParts);
+    const key=markerKey(marker);
+    droneModels.update(kinds,teams,selectedParts,key,displayedScene.markers.find(m=>markerKey(m)===key)??marker);
     mapInspectModel.hidden = kinds.length === 0;
 }
 
@@ -2467,8 +2445,7 @@ function renderSelectionHud() {
     hud["map-workshop"].hidden=!(can && shop);
     const own=can && chosen.length===1 && single?.unitId;
     hud["map-link"].hidden=!(own && (session.scenario===FFA ? unitSymbol(single).wave :
-        ["relay","pursuer"].includes(own) && [RECOVERY,CAMERA_MISSION,"wave-speedlink"].includes(session.scenario)));
-    hud["map-optics"].hidden=!(own==="relay" && session.scenario===CAMERA_MISSION && state.camera);
+        ["relay","pursuer"].includes(own) && [RECOVERY,"wave-speedlink"].includes(session.scenario)));
     const extra=hud["map-cargo-actions"];
     const types=Object.keys(ACTION_LABELS).filter(t=>available.has(t) && !["GO","TURN","FIRE","DROP_CARGO"].includes(t) && (t!=="DISASSEMBLE"||chosen.length===1));
     if (state.arena?.systems && chosen.length===1) {
@@ -2672,7 +2649,7 @@ async function sendSequence(current,id,orders) {
         }
         const actor=scene.markers.find(m=>m.unitId===id);
         const book=inspectedUnits.get(id)?.orders;
-        const from=[book?.current,...(book?.queue??[])].findLast(o=>o?.type==="GO")?.target;
+        const from=[...runningOrders(book),...(book?.queue??[])].findLast(o=>o?.type==="GO")?.target;
         const receipts=[];
         for(const order of routeApproach(orders,actor,scene,from)) {
             live();
@@ -2875,11 +2852,6 @@ hud["map-link"].onclick=()=>{
     speedlinkControls.scrollIntoView({block:"center"});
     [startControl,startObserve,closeLink].find(b=>!b.hidden && !b.disabled)?.focus({preventScroll:true});
 };
-hud["map-optics"].onclick=()=>{
-    cameraButton.click();
-    const panel=document.querySelector("#camera-panel");
-    panel.scrollIntoView({block:"center"});panel.querySelector("button:not(:disabled)")?.focus({preventScroll:true});
-};
 hud["map-multi"].onclick=()=>{multiPick=!multiPick;updateMapControls();};
 hud["map-attack"].onclick=()=>performHudAction("FIRE");
 hud["map-scan"].onclick=scanSelection;
@@ -2999,7 +2971,6 @@ function updateRoomTools() {
     const waitingNow=phase==="WAITING";
     root.dataset.waiting=String(waitingNow);
     battleNav.hidden=!current || waitingNow;
-    cameraButton.hidden=!(current?.scenario===CAMERA_MISSION && current.latest?.camera) && debugCamera.panel.hidden;
     if (current && phase && waitingBefore!==waitingNow) showBattleScreen(waitingNow?"room":"field");
     if (current) {
         const name=missionOptions.find(o=>o.value===current.scenario)?.label ?? current.scenario;

@@ -1,4 +1,4 @@
-import { makeAsset, partNames } from "./world-models.js";
+import { makeAsset, partNames, aimModel } from "./world-models.js";
 import {worldNames} from "./model-layout.js";
 const TEAM_LIGHT = {
     BLUE: "#75bdff",
@@ -41,7 +41,7 @@ async function makeRenderer() {
     lightScene(three, scene);
     const camera = new three.OrthographicCamera(-1, 1, 1, -1, .01, 20);
     const variants = new Map();
-    return async (kind, team, canvas, azimuth, elevation, extent, isCurrent = () => true, tier="game") => {
+    return async (kind, team, canvas, azimuth, elevation, extent, isCurrent = () => true, tier="game", pose=null) => {
         const key = JSON.stringify([kind,team,tier]);
         if (!variants.has(key)) {
             if (variants.size >= 96) variants.delete(variants.keys().next().value);
@@ -62,12 +62,25 @@ async function makeRenderer() {
         if (renderer.domElement.width !== width || renderer.domElement.height !== height) {
             renderer.setSize(width, height, false);
         }
+        const light=aimModel(three,root,pose);
         scene.add(root);
         renderer.render(scene, camera);
         scene.remove(root);
         const context = canvas.getContext("2d");
         context.clearRect(0, 0, width, height);
         context.drawImage(renderer.domElement, 0, 0);
+        for(const tip of light) {
+            tip.project(camera);
+            if(tip.z < -1 || tip.z > 1)continue;
+            const x=(1+tip.x)*width/2,y=(1-tip.y)*height/2,r=width*.068*Math.sqrt(pose.flash);
+            const glow=context.createRadialGradient(x,y,0,x,y,r);
+            glow.addColorStop(0,"#fffde5");
+            glow.addColorStop(.21,"#ffe7a4");
+            glow.addColorStop(.48,"#ff9b4190");
+            glow.addColorStop(1,"#ff710000");
+            context.fillStyle=glow;
+            context.fillRect(x-r,y-r,2*r,2*r);
+        }
         return root.userData.dimensions;
     };
 }
@@ -151,7 +164,18 @@ export class DroneModels {
         return this.graphics;
     }
 
-    update(kinds, teams = {}, assembly = []) {
+    animate(marker) {
+        const gun=Number.isFinite(marker?.weaponHeadingRadians) && marker.kind!=="wreck";
+        const pose=gun?{turn:marker.weaponHeadingRadians-(marker.heading??marker.course??0),
+            pitch:marker.weaponElevationRadians,flash:marker.muzzleFlash??0}:null;
+        if(pose?.turn===this.pose?.turn && pose?.pitch===this.pose?.pitch && pose?.flash===this.pose?.flash)return;
+        this.pose=pose;
+        if(this.asset==="assembly" && this.panel.open)this.updateViewer(true);
+    }
+
+    update(kinds, teams = {}, assembly = [], subject, marker) {
+        this.subject=subject;
+        this.animate(marker);
         this.assembly=assembly;
         const signature = kinds.map(kind => kind + ":" + (teams[kind] ?? "")).join(",") + ":" + assembly.join(",");
         if (signature === this.signature) return;
@@ -171,14 +195,14 @@ export class DroneModels {
         this.updateViewer();
     }
 
-    async updateViewer() {
+    async updateViewer(motion=false) {
         const request = ++this.renderId;
         if (!this.panel.open || !this.asset || this.panel.hidden) return;
         const asset = this.asset;
         for (const button of this.buttons) {
             button.setAttribute("aria-pressed", String(button.dataset.droneModel === asset));
         }
-        this.status.textContent = "Загружаем 3D-модель…";
+        if(!motion)this.status.textContent = "Загружаем 3D-модель…";
         try {
             const render = await this.renderer();
             if (request !== this.renderId) return;
@@ -187,7 +211,8 @@ export class DroneModels {
                 this.canvas.width=width;
                 this.canvas.height=Math.round(width*.6);
             }
-            await render(asset==="assembly"?this.assembly:asset, this.teams[asset], this.canvas, this.azimuth, this.elevation, .48, () => request === this.renderId);
+            await render(asset==="assembly"?this.assembly:asset, this.teams[asset], this.canvas, this.azimuth, this.elevation, .48,
+                () => request === this.renderId,"game",asset==="assembly"?this.pose:null);
             if (request !== this.renderId) return;
             this.canvas.dataset.asset = asset;
             this.status.textContent = "";

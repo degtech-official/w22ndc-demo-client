@@ -21,27 +21,26 @@ import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 public class DemoClient {
-    public static final String VERSION = "0.0.40-00";
+    public static final String VERSION = "0.0.41-00";
     private static final int DEFAULT_PORT = 18180;
     private static final int MAX_ORDER_BYTES = 8192;
     private static final String JSON = "application/json; charset=utf-8";
     private static final String CONTENT_SECURITY_POLICY =
         "default-src 'self'; img-src 'self' blob:; connect-src 'self' blob: ws: wss:; media-src 'self' https://w22ndc.sknt.ru/soundtrack/v5/ https://w22ndc.sknt.ru/soundtrack/v6/; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
-    private static final String CAMERA_MISSION = "camera-training";
     private static final String PVP = "artifact-hunt", FFA = "ffa";
     private static final Set<String> MISSIONS = Set.of("recon", "assembly", "training-range", "wave-speedlink",
-        "part-condition", CAMERA_MISSION, "recovery", PVP, FFA);
+        "part-condition", "recovery", PVP, FFA);
     private static final Pattern BEARER = Pattern.compile("Bearer [A-Za-z0-9._~+/=-]{1,512}");
     private static final Pattern UNIT_PATH = Pattern.compile("/(orders|queue|locator-scan|locator-view|drone-info)/([a-z][a-z0-9-]{0,63})");
     private static final Pattern RESULT_PATH = Pattern.compile("/(?:order-result|workshop-cancel)/([1-9][0-9]{0,18})");
 
     private record Asset(String contentType, byte[] data) {}
-    private record Route(URI endpoint, String mission, String gameId, boolean debug) {}
+    private record Route(URI endpoint, String mission, String gameId) {}
 
     private enum Operation {
         FIELD("GET"), QUEUE("GET, POST"), STATE("GET"), SLOTS("GET"), MAPS("GET"), SETUP("POST"), ALL_SENSORS("GET"), LOCATORS("GET"), LOCATOR_VIEW("GET"), RESULT("GET"), CREATE("POST"), JOIN("POST"), JOIN_CODE("POST"), HANDOFF("POST"), START("POST"), ADVANCE("POST"), ROOMS("GET"), TEAM("POST"), LEAVE("DELETE"),
         ORDERS("POST, DELETE"), SCAN("POST"), INSPECT("POST"), WORKSHOP("POST"), CANCEL_WORKSHOP("DELETE"), RESIGN("DELETE"),
-        VERSION_INFO("GET"), AIM("POST"), PHOTO("POST"), LAST_PHOTO("GET");
+        VERSION_INFO("GET");
 
         private final String methods;
 
@@ -81,8 +80,6 @@ public class DemoClient {
             Map.entry("/chassis.css", asset("chassis.css", "text/css; charset=utf-8")),
             Map.entry("/menu.css", asset("menu.css", "text/css; charset=utf-8")),
             Map.entry("/client.js", asset("client.js", "text/javascript; charset=utf-8")),
-            Map.entry("/camera.js", asset("camera.js", "text/javascript; charset=utf-8")),
-            Map.entry("/debug-camera.js", asset("debug-camera.js", "text/javascript; charset=utf-8")),
             Map.entry("/room-qr-decoder.js", asset("room-qr-decoder.js","text/javascript; charset=utf-8")),
         Map.entry("/room-qr.js", asset("room-qr.js", "text/javascript; charset=utf-8")),
             Map.entry("/autoplay.js", asset("autoplay.js", "text/javascript; charset=utf-8")),
@@ -100,6 +97,8 @@ public class DemoClient {
             Map.entry("/tactical-scene.js", asset("tactical-scene.js", "text/javascript; charset=utf-8")),
             Map.entry("/world-models.js", asset("world-models.js", "text/javascript; charset=utf-8")),
             Map.entry("/model-layout.js", asset("model-layout.js", "text/javascript; charset=utf-8")),
+            Map.entry("/mount-plan.js", asset("mount-plan.js", "text/javascript; charset=utf-8")),
+            Map.entry("/mount-hardware.js", asset("mount-hardware.js", "text/javascript; charset=utf-8")),
             Map.entry("/ffa-terrain.js", asset("ffa-terrain.js", "text/javascript; charset=utf-8")),
             Map.entry("/terrain-grid.js", asset("terrain-grid.js", "text/javascript; charset=utf-8")),
             Map.entry("/drone-models.js", asset("drone-models.js", "text/javascript; charset=utf-8")),
@@ -163,8 +162,6 @@ public class DemoClient {
                 case "/resign" -> Operation.RESIGN;
                 case "/workshop-actions" -> Operation.WORKSHOP;
                 case "/server-version" -> Operation.VERSION_INFO;
-                case "/camera-aim" -> Operation.AIM;
-                case "/camera-photo" -> "GET".equals(exchange.getRequestMethod())?Operation.LAST_PHOTO:Operation.PHOTO;
                 default -> unitAddress ? switch (unitPath.group(1)) {
                     case "queue" -> Operation.QUEUE;
                     case "orders" -> Operation.ORDERS;
@@ -235,22 +232,22 @@ public class DemoClient {
         }
         var request = HttpRequest.newBuilder(route.endpoint())
             .timeout(Duration.ofSeconds(5))
-            .header("Accept", (operation == Operation.PHOTO || operation == Operation.LAST_PHOTO) ? "image/jpeg, application/json" : "application/json");
+            .header("Accept", "application/json");
         if (usesToken) {
             request.header("Authorization", authorization).header("X-Game-Id", route.gameId());
         }
         var body = HttpRequest.BodyPublishers.noBody();
         if (operation == Operation.CREATE) {
-            var json = FFA.equals(route.mission()) ? (route.debug() ? "{\"mode\":\"ffa\",\"debug\":true,\"publicRoom\":false}" : "{\"mode\":\"ffa\"}")
+            var json = FFA.equals(route.mission()) ? "{\"mode\":\"ffa\"}"
                 : PVP.equals(route.mission()) ? "{\"mode\":\"pvp\"}"
                 : "{\"mode\":\"campaign\",\"campaign\":{\"mission\":\"" + route.mission() + "\"}}";
             byte[] settings=exchange.getRequestBody().readNBytes(MAX_ORDER_BYTES+1);
             if (settings.length>MAX_ORDER_BYTES) { error(exchange,413,"REQUEST_TOO_LARGE"); return; }
-            body = settings.length==0 || new String(settings,StandardCharsets.UTF_8).equals("{\"debug\":true}")
+            body = settings.length==0
                 ? HttpRequest.BodyPublishers.ofString(json) : HttpRequest.BodyPublishers.ofByteArray(settings);
             request.header("Content-Type", JSON);
         } else if (operation == Operation.JOIN || operation == Operation.JOIN_CODE || operation == Operation.SETUP || operation == Operation.ADVANCE || operation == Operation.TEAM
-                || operation == Operation.AIM || operation == Operation.WORKSHOP || operation == Operation.INSPECT
+                || operation == Operation.WORKSHOP || operation == Operation.INSPECT
                 || (operation == Operation.ORDERS || operation == Operation.QUEUE) && method.equals("POST")) {
             String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
             if (contentType == null || !contentType.split(";", 2)[0].trim().equalsIgnoreCase("application/json")) {
@@ -283,10 +280,6 @@ public class DemoClient {
         String contentType = response.headers().firstValue("Content-Type").orElse("");
         if (code == 204) {
             send(exchange, code, JSON, response.body());
-        } else if ((operation == Operation.PHOTO || operation == Operation.LAST_PHOTO) && code == 200 && contentType.startsWith("image/jpeg")) {
-            String tick = response.headers().firstValue("X-Game-Tick").filter(value -> value.matches("[0-9]{1,19}")).orElse("");
-            String jpeg = java.util.Base64.getEncoder().encodeToString(response.body());
-            send(exchange, code, JSON, ("{\"jpeg\":\"" + jpeg + "\",\"tick\":\"" + tick + "\"}").getBytes(StandardCharsets.UTF_8));
         } else if ((code >= 200 && code < 300 || code >= 400 && code < 600)
                 && contentType.startsWith("application/json")) {
             send(exchange, code, JSON, response.body());
@@ -304,7 +297,6 @@ public class DemoClient {
             }
         }
         String scenario = query.getOrDefault("mission", "");
-        boolean debug = FFA.equals(scenario) && "true".equals(query.get("debug"));
         String id = query.getOrDefault("id", "");
         URI origin = URI.create(query.getOrDefault("server", ""));
         boolean validFields = switch (operation) {
@@ -312,12 +304,10 @@ public class DemoClient {
             case ROOMS, MAPS -> query.size() == 2 && MISSIONS.contains(scenario);
             case JOIN_CODE -> query.size() == 2;
             case CREATE -> query.containsKey("mission") && query.containsKey("server") && MISSIONS.contains(scenario)
-                && (query.size() == 2 || query.size() == 3 && debug);
+                && query.size() == 2;
             case JOIN, RESIGN, TEAM -> query.size() == 3 && (PVP.equals(scenario) || FFA.equals(scenario)) && UUID.fromString(id).toString().equalsIgnoreCase(id);
             case SETUP, START -> query.size() == 3 && MISSIONS.contains(scenario) && UUID.fromString(id).toString().equalsIgnoreCase(id);
             case HANDOFF, ADVANCE, FIELD, QUEUE, STATE, SLOTS, ALL_SENSORS, LOCATORS, LOCATOR_VIEW, INSPECT, RESULT, ORDERS, SCAN, WORKSHOP, CANCEL_WORKSHOP, LEAVE -> query.size() == 3 && MISSIONS.contains(scenario)
-                && UUID.fromString(id).toString().equalsIgnoreCase(id);
-            case AIM, PHOTO, LAST_PHOTO -> query.size() == 3 && (CAMERA_MISSION.equals(scenario) || operation==Operation.AIM && FFA.equals(scenario))
                 && UUID.fromString(id).toString().equalsIgnoreCase(id);
         };
         if (!validFields
@@ -354,10 +344,8 @@ public class DemoClient {
             case SCAN -> "/locators/" + unitId + "/report";
             case WORKSHOP -> "/workshop/actions";
             case CANCEL_WORKSHOP -> "/workshop/actions/" + unitId;
-            case AIM -> "/camera/aim";
-            case PHOTO, LAST_PHOTO -> "/camera/photo";
         };
-        return new Route(origin.resolve("/api/v2" + suffix), scenario, id, debug);
+        return new Route(origin.resolve("/api/v2" + suffix), scenario, id);
     }
 
     // Optional on-host mirror for networks without NAT loopback. Only the exact

@@ -197,6 +197,31 @@ function drawModuleMarks(ctx, mods, selected, size) {
     }
 }
 
+function drawBarrel(ctx, marker, size) {
+    ctx.save();
+    ctx.rotate(marker.weaponHeadingRadians);
+    const flash=marker.muzzleFlash ?? 0;
+    const length=Math.max(9,Math.max(size.width,size.height)*.58+3)-flash*2;
+    const ink=ctx.strokeStyle;
+    ctx.strokeStyle=FILL;
+    ctx.lineWidth=5;
+    stroke(ctx,[[3,0],[length,0]]);
+    ctx.strokeStyle=ink;
+    ctx.lineWidth=2;
+    stroke(ctx,[[3,0],[length,0]]);
+    stroke(ctx,[[length,-1.7],[length,1.7]]);
+    if(flash>0) {
+        ctx.translate(length+1,0);
+        ctx.globalAlpha*=Math.sqrt(flash);
+        ctx.fillStyle="#ffb448";
+        ctx.strokeStyle="#fff6c1";
+        ctx.lineWidth=1;
+        const r=flash*8;
+        stroke(ctx,[[0,0],[r*.4,-r*.54],[r*.38,-r*.18],[r*1.65,0],[r*.38,r*.18],[r*.4,r*.54]],true,true);
+    }
+    ctx.restore();
+}
+
 // The symbol depends on the visible build only. A capture does not change the paint.
 function drawWalkingXS(ctx,size) {
     ctx.save();
@@ -258,7 +283,9 @@ function drawUnit(ctx, marker, size, selected) {
         stroke(ctx,[[-3,3],[3,-3]]);
         return;
     }
-    drawModuleMarks(ctx,mods,selected,size);
+    const armed=Number.isFinite(marker.weaponHeadingRadians);
+    drawModuleMarks(ctx,armed ? {...mods,weapon:false} : mods,selected,size);
+    if(armed)drawBarrel(ctx,marker,size);
 }
 
 function drawObject(ctx, kind) {
@@ -370,11 +397,11 @@ function drawOrders(ctx, markers, view, orders) {
         const target = order.target ?? targets.get(order.targetUnitId) ?? piles.get(order.pileId)
             ?? (order.type === "FIRE" && !order.targetUnitId ? markers.find(m => m.kind === "target") : undefined);
         if (!target && order.type === "GO") continue;
-        const start=waypoints.get(order.unitId)??unit;
+        const start=order.type==="GO" ? waypoints.get(order.unitId)??unit : unit;
         const x=view.xAt(start.x),y=view.yAt(start.y);
         if(target&&order.type==="GO")waypoints.set(order.unitId,target);
         const reach = target ? 0 : symbolSize(unit,view.scale).width/2+14;
-        const heading = order.headingRadians ?? unit.heading ?? 0;
+        const heading = order.headingRadians ?? (order.type==="FIRE" ? unit.weaponHeadingRadians : null) ?? unit.heading ?? 0;
         const ex = target ? view.xAt(target.x) : x+reach*Math.cos(heading);
         const ey = target ? view.yAt(target.y) : y+reach*Math.sin(heading);
         ctx.save();

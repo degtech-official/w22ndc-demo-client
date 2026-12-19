@@ -9,7 +9,6 @@ const scenarios={
     "training-range":["Полевые испытания на учебном полигоне.","Соберите боевой дрон и уничтожьте мишень."],
     "wave-speedlink":["Освойте ручное управление по уже знакомому каналу WaveSpeedlink.","Догоните ускользающий дрон."],
     "part-condition":["Состояние деталей влияет на работу дрона.","Просканируйте кучи и соберите дрон из деталей с состоянием от 75%."],
-    "camera-training":["Управление камерой дрона «Связной».","Найдите цель с помощью бортовой камеры."],
     recovery:["Обнаружьте пропавший дрон локатором. Выберите дрон с запчастями и нажмите ПКМ по находке.","Восстановите дрон и верните его к базе."],
     ffa:["Каждый сам за себя. Стройте дронов, развивайте мастерскую и защищайте базу.","Останьтесь последним игроком с уцелевшим главным центром."],
     "artifact-hunt":["Две команды, один артефакт и пять минут на его поиск.","Доставьте артефакт сборщиком на свою базу."]
@@ -181,24 +180,22 @@ export function createMenu({session,request,join,changeTeam,teamNames,serverOrig
     };
     $("open-create").onclick=()=>{
         fields.roomName.value=fields.playerName.value?"Комната "+fields.playerName.value:"Новая комната";
-        fields.debug.checked=false;
         mode();create.showModal();fields.roomName.select();
     };
     let preferOpen=fields.listed.checked;
     function mode(){
-        const id=fields.mission.value,pvp=count(id)!=="1",debug=id==="ffa"&&fields.debug.checked;
+        const id=fields.mission.value,pvp=count(id)!=="1";
         $("scenario-label").textContent=pvp?"Сценарий PvP":"Миссия кампании";
         $("select-scenario").firstChild.textContent=label(id)+(pvp?"  ·  "+count(id)+" игрока":"");
-        fields.listed.disabled=!pvp||debug;
+        fields.listed.disabled=!pvp;
         const visible=!fields.listed.disabled && preferOpen;
         fields.listed.checked=visible;
         fields.listed.closest("label").dataset.open=String(visible);
-        $("room-hint").textContent=!pvp?"Кампания доступна по приглашению.":debug?"С камерой вход только по ключу.":id!=="ffa"?"Две стороны · один артефакт":"";
+        $("room-hint").textContent=!pvp?"Кампания доступна по приглашению.":id!=="ffa"?"Две стороны · один артефакт":"";
         fields.listed.setAttribute("aria-checked",String(visible));
-        fields.listed.closest("label").title=!pvp?"Кампания доступна только по приглашению":debug?"Отладочная комната доступна только по приглашению":"";
+        fields.listed.closest("label").title=!pvp?"Кампания доступна только по приглашению":"";
     }
     fields.listed.onchange=()=>{preferOpen=fields.listed.checked;mode();};
-    fields.debug.onchange=mode;
     function preview(id){
         draft=id;
         for(const b of $("scenarios").children) selected(b,b.dataset.id===id);
@@ -283,7 +280,7 @@ export function createMenu({session,request,join,changeTeam,teamNames,serverOrig
     const host=c=>me(c)?.leader && me(c).side===c.roomOwner;
     const leader=c=>me(c)?.leader && c.scenario && count(c.scenario)!=="1";
     const roles={
-        observationCode:{path:"watch",label:"Просмотр",help:"Только карта и камеры вашей стороны."},
+        observationCode:{path:"watch",label:"Просмотр",help:"Карта и данные локаторов вашей стороны без права отдавать приказы."},
         controlCode:{path:"play",label:"Управление",help:"Можно отдавать приказы вместе с вами."},
         roomCode:{path:"room",label:"Вход в комнату",help:"Игрок займёт свободное место в комнате."}
     };

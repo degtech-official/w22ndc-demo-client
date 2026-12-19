@@ -330,9 +330,9 @@ public final class MainActivity extends Activity {
                 case "chassis-mark.png" -> "image/png";
                 case "GolosText.ttf", "IBMPlexMono-Regular.ttf" -> "font/ttf";
                 case "w22ndc-xs-hull.glb", "w22ndc-battery.glb" -> "model/gltf-binary";
-                case "client.js", "chassis.js", "theme.js", "field-panel.js", "menu.js", "soundtrack.js", "radio-waves.js", "autoplay.js", "android-transport.js", "speedlink.js", "speedlink-codec.js", "camera.js", "debug-camera.js",
+                case "client.js", "chassis.js", "theme.js", "field-panel.js", "menu.js", "soundtrack.js", "radio-waves.js", "autoplay.js", "android-transport.js", "speedlink.js", "speedlink-codec.js",
                      "locator-view.js", "map-controls.js", "map-actions.js", "selection-hud.js", "tactical-map.js", "tactical-symbols.js", "tactical-scene.js",
-                     "ffa-autoplay.js", "ffa-rules.js", "ffa-terrain.js", "terrain-grid.js", "model-layout.js", "world-models.js", "drone-models.js", "drone-three.js", "room-qr.js" -> "text/javascript";
+                     "ffa-autoplay.js", "ffa-rules.js", "ffa-terrain.js", "terrain-grid.js", "model-layout.js", "mount-plan.js", "mount-hardware.js", "world-models.js", "drone-models.js", "drone-three.js", "room-qr.js" -> "text/javascript";
                 default -> file.matches("models/(game|distant|world)/[a-z0-9-]+[.]glb") ? "model/gltf-binary" : null;
             };
             if (type == null) {

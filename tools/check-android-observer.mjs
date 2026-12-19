@@ -35,18 +35,7 @@ async function mobile(options={}) {
     });
     await page.routeWebSocket(/.*/,socket=>{
         const route=new URL(socket.url()).pathname;
-        if (route==="/api/v2/camera/video") {
-            const upstream=new WebSocket(server.replace(/^http/,"ws")+route);
-            upstream.binaryType="arraybuffer";
-            socket.onMessage(message=>{
-                sockets.push([route,message]);
-                if (upstream.readyState===WebSocket.OPEN) upstream.send(message);
-                else upstream.addEventListener("open",()=>upstream.send(message),{once:true});
-            });
-            upstream.onmessage=e=>socket.send(Buffer.from(e.data));
-            upstream.onclose=()=>socket.close();
-            socket.onClose(()=>upstream.close());
-        } else socket.onMessage(message=>sockets.push([route,message]));
+        socket.onMessage(message=>sockets.push([route,message]));
     });
     await page.exposeFunction("bridge",async(op,mission,id,token,method,body)=>{
         const query=new URLSearchParams({server});
@@ -177,7 +166,7 @@ try {
         assert.deepEqual(errors,[]);
         await page.close();
     }
-    const host=await room({mode:"ffa",publicRoom:false,debug:true});
+    const host=await room({mode:"ffa",publicRoom:false});
     const rival=await api("/rooms/join","POST",{roomCode:host.roomCode,requestId:crypto.randomUUID()});
     seats.push(rival);
     await api("/rooms/start","POST",null,host);
@@ -207,12 +196,7 @@ try {
         for (const key of ["m","r","x","a","ArrowUp"]) await page.keyboard.press(key);
         await page.locator("#map").click({button:"right",position:{x:12,y:12}});
         await page.locator("#map-fit").tap();
-        await page.locator("#open-camera").tap();
-        assert(await page.locator("#debug-video").isVisible());
-        assert(await page.locator("[data-debug-fly]").first().isHidden());
-        assert(await page.locator("[data-debug-aim]").first().isHidden());
-        assert(await page.locator("#debug-focus").isHidden());
-        await page.locator("#dialog-close").tap();
+        assert.equal(await page.locator("#open-camera,#debug-camera,#camera-panel").count(),0);
         await page.locator("#open-room").tap();
         assert.equal(await page.locator("#demo-mission,#ffa-autoplay,#stop-demo").count(),0);
         await page.locator("#crew-rows .access").tap();
@@ -231,23 +215,6 @@ try {
     assert(onlyObservations(idle.sockets),"manual steering opened in spectator mode");
     assert.deepEqual(idle.errors,[]);
     await idle.page.close();
-    const camera=await room({mode:"campaign",campaign:{mission:"camera-training"}});
-    const viewer=await api("/rooms/join","POST",{roomCode:camera.observationCode,requestId:crypto.randomUUID()});
-    const watching=await mobile();
-    await join(watching.page,camera.controlCode);
-    await watching.page.locator("#open-camera").tap();
-    assert(await watching.page.locator("#take-photo").isHidden());
-    await watching.page.locator("#watch-photo").tap();
-    assert(watching.calls.some(([method,op])=>method==="GET" && op==="/camera-photo"));
-    assert(!watching.sockets.some(([route])=>route.endsWith("/video")));
-    const publisher=new WebSocket(server.replace(/^http/,"ws")+"/api/v2/camera/video");
-    try {
-        publisher.onopen=()=>publisher.send(JSON.stringify([camera.gameId,camera.token]));
-        await watching.page.locator("#camera-video").waitFor();
-        assert(watching.sockets.some(([route,msg])=>route.endsWith("/video") && JSON.parse(msg)[1]===viewer.token),
-            "The phone must authenticate its video subscription as an observer");
-        assert.deepEqual(watching.errors,[]);
-    } finally {publisher.close();await watching.page.close();}
     const {page,calls,errors}=await mobile();
     await page.locator("#open-create").tap();
     assert.equal(await page.locator("#demo-mission,#ffa-autoplay,#stop-demo").count(),0);
@@ -271,7 +238,7 @@ try {
     assert(x>=0 && y>=0 && x+w<=width && y+h<=height && w>0 && h>0,
         "campaign minimap should fit the full terrain: "+JSON.stringify(campaignOverview));
     assert.deepEqual(errors,[]);
-    console.log("Android viewer: both room roles, drone/pile inspection, passive cameras, no manual orders, QR, manual campaign launch and no autoplay controls passed.");
+    console.log("Android viewer: both room roles, drone/pile inspection, no manual orders, QR, manual campaign launch and no autoplay controls passed.");
 } finally {
     await browser.close();
     for (const seat of seats.reverse()) await api("/rooms/membership","DELETE",null,seat).catch(()=>{});

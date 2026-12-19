@@ -18,7 +18,7 @@ export const MAP_SYMBOLS = {
     order:["Приказ","#ded5ff","⇢"], selected:["Выделение","#e8f1ff","⌜"]
 };
 
-const attachedWeapon = /^(training-gun|gun-)/;
+const attachedWeapon = /^(?:training-gun$|gun-|anti-air$|art$)/;
 
 // Do not infer the role from an id, a player or an order. Only observed parts count.
 export function walkingXS(marker) {
@@ -50,7 +50,7 @@ export function unitSymbol(marker) {
         hull, air, grip:parts.includes("manipulator") || !parts.length && marker.kind === "collector",
         locator:parts.includes("locator") || marker.locator === true,
         wave:parts.includes("wave") || marker.wave === true,
-        weapon:parts.some(part => attachedWeapon.test(part)) || marker.weapon === true
+        weapon:Number.isFinite(marker.weaponHeadingRadians) || parts.some(part => attachedWeapon.test(part)) || marker.weapon === true
     };
 }
 

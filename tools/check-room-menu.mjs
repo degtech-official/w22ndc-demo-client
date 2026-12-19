@@ -28,15 +28,8 @@ try {
     const campaign=await size();
     await tap('input[value="pvp"]');
     assert.deepEqual(await size(),campaign);
-    const debug=page.locator('input[name="debug"]');
-    // The checkbox scales around its centre on tap. The label must stay anchored.
-    const label=page.locator("#debug-match-option");
-    const before=await label.boundingBox();
-    await debug.tap();
-    assert.deepEqual(await label.boundingBox(),before);
-    assert.ok(await page.isDisabled('input[name="listed"]'));
-    assert.deepEqual(await size(),campaign);
-    await tap('input[name="debug"]');
+    assert.equal(await page.locator('input[name="debug"],option[value="camera-training"]').count(),0);
+    assert.ok(await page.isEnabled('input[name="listed"]'));
     await tap('input[name="listed"]');
     await tap("#new-mission");
     await wait("#spawns button:nth-child(3)");

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {MapMotion} from "../public/tactical-scene.js";
+import {MapMotion,mapOrders} from "../public/tactical-scene.js";
 import {dockOrders,afterQueue,plannedGrip,objectActions,onlyMove,OrderDispatcher,putBeside,routeApproach} from "../public/map-actions.js";
 import {orderFrame,WaveOrders} from "../public/speedlink.js";
 import {selectionFacts} from "../public/selection-hud.js";
@@ -115,4 +115,50 @@ test("interpolation crosses the heading seam and forgets lost contacts immediate
     motion.update({markers:[]},160);
     motion.update(scene,170);
     assert.equal(motion.frame(scene,170).markers[0].x,14);
+});
+
+test("a stationary drone slews independently and flashes once on the observed shot",()=>{
+    const motion=new MapMotion();
+    const sample=(tick,yaw,shot)=>({tick,markers:[{...collector,weaponHeadingRadians:yaw,
+        weaponElevationRadians:0,lastShotTick:shot}]});
+    const old=sample(700,0,510), fired=sample(710,-Math.PI,709);
+    motion.update(old,0);
+    assert.equal(motion.frame(old,0),old);
+    motion.update(fired,900);
+    const mid=motion.frame(fired,975).markers[0];
+    assert.equal(mid.heading,0);
+    assert.ok(Math.abs(mid.weaponHeadingRadians-Math.PI/2)<1e-6);
+    assert.equal(mid.muzzleFlash,0);
+    assert.ok(motion.frame(fired,1052).markers[0].muzzleFlash>.9);
+    motion.update(fired,1110);
+    assert.equal(motion.frame(fired,1220),fired);
+    assert.equal(motion.moving,false);
+    motion.update({markers:[]},1230);
+    const found=sample(750,0,730);
+    motion.update(found,1231);
+    assert.equal(motion.frame(found,1231),found);
+});
+test("weapon motion takes the shortest arc and instantly forgets obscured drones",()=>{
+    const motion=new MapMotion(), sample=(angle)=>({markers:[{isDrone:true,objectId:"unit:en",x:1,y:2,
+        heading:0,weaponHeadingRadians:angle,lastShotTick:null}]});
+    const left=sample(3.0),right=sample(-3.0);
+    motion.update(left,0);motion.update(right,60);
+    assert.ok(Math.abs(motion.frame(right,67).markers[0].weaponHeadingRadians-Math.PI)<.03);
+    const lost={markers:[]};
+    motion.update(lost,68);
+    assert.equal(motion.frame(lost,69),lost);
+    assert.equal(motion.tracks.size,0);
+});
+test("new and legacy queue views preserve all active receipts without duplicates",()=>{
+    const receipts=new Map([go,{type:"FIRE",id:2},{type:"REARM",id:3}].map(order=>[order.id,{...order,
+        unitId:"collector",createdAt:0}]));
+    const state={phase:"RUNNING",arena:{units:[{id:"collector",activeOrderId:go.id,activeOrderIds:[go.id,2,3]}]}};
+    const orders=()=>mapOrders(state,receipts,new Set(["collector"]),20_000);
+    assert.deepEqual(orders().map(o=>o.type),["GO","FIRE","REARM"]);
+    assert.ok(orders().every(o=>o.active));
+    state.arena.units[0].activeOrderIds=[go.id,3];
+    assert.deepEqual(orders().map(o=>o.type),["GO","REARM"]);
+    delete state.arena.units[0].activeOrderIds;
+    assert.deepEqual(orders().map(o=>o.type),["GO"]);
+    assert.equal(onlyMove({current:go,running:[go,turn],queue:[]}),null);
 });

@@ -5,6 +5,7 @@ import {join,resolve} from "node:path";
 import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
 import {worldNames} from "../../public/model-layout.js";
 import {partNames} from "../../public/world-models.js";
+import {machined,moduleModel} from "./ffa-parts.mjs";
 const require=createRequire(import.meta.url);
 const {MeshoptSimplifier:opt}=require(process.env.MESHOPT_DIR?resolve(process.env.MESHOPT_DIR):"meshoptimizer");
 await opt.ready;
@@ -25,7 +26,7 @@ function read(id){
     };
     const limits=bounds(), surfaces=[];
     // Keep every arm joint and its pivot. Weld the static display groups into
-    // a small set of render batches, retaining the hull's collectorMounts.
+    // a small set of render batches. Fittings use the shared socket plan.
     const articulated=id==="manipulator";
     const nodes=doc.nodes.slice(0,articulated?undefined:1).map(node=>{
         const {mesh,children,...rest}=node;
@@ -47,12 +48,17 @@ function read(id){
                 positions.set(pt,i);include(limits,pt);
                 normals.set(vertices.subarray(i*2+3,i*2+6),i);
             }
-            surfaces.push({index:articulated?nodeIndex:0,origin:articulated?at:zero,
+            const gimbal=id==="training-gun" && (node.name==="Gimbal" || node.name==="Optic");
+            surfaces.push({index:articulated?nodeIndex:gimbal?1:0,origin:articulated?at:zero,
                 positions,normals,indices,mat:doc.materials[p.material]});
         }
         for(const child of node.children||[])walk(child,at);
     }
     walk(0,zero);
+    if(id==="training-gun"){
+        nodes[0].children=[1];
+        nodes.push({name:"Elevation"});
+    }
     return {nodes,limits,surfaces};
 }
 // Collapse the position topology, not the disconnected per-face shading
@@ -92,10 +98,12 @@ function simplify(surface,length,far,world,id,limits){
     const scale=opt.getScale(positions,3);
     const joint=id==="manipulator";
     const local=joint?Math.min(length,scale*2):length;
-    const error=local*(far?.023:.007)*(accent?.55:1);
+    // A generous tolerance can flatten the lower corners of the workshop
+    // portals into the lanes that must fit two loaded L chassis.
+    const error=local*(far?(id==="workshop"?.015:.023):.007)*(accent?.55:1);
     const {source,split}=welded(positions,indices,normals);
     const tracks=/^(left|right)-/.test(id);
-    const ratio=far?(world?.016:.024):tracks?.092:world?.105:.14;
+    const ratio=far?(world?.016:.024):tracks?.092:id==="workshop"?.096:world?.105:.14;
     const count=Math.max(far?8:16,Math.floor(indices.length/3*ratio))*3;
     if(source.length<=count)return indices;
     const prune=local*(far?.019:.005)*(accent?.24:1);
@@ -136,7 +144,7 @@ function remesh(master,id,far,world){
         if(!indices.length)continue;
         const team=mat.name==="TEAM_LIGHT",glow=mat.emissiveFactor?.some(v=>v>0);
         const p=mat.pbrMetallicRoughness,accent=team||glow;
-        const name=accent?mat.name:far?"Body":p.metallicFactor>.55?"Alloy":p.roughnessFactor>.6?"Matte":"Coating";
+        const name=accent?mat.name:id==="training-gun" && index===1 && !far?"Alloy":far?"Body":p.metallicFactor>.55?"Alloy":p.roughnessFactor>.6?"Matte":"Coating";
         if(!finishes.has(name)){
             const material=accent?structuredClone(mat):{name,pbrMetallicRoughness:{baseColorFactor:white,
                 metallicFactor:name==="Alloy"?.54:name==="Matte"?.09:.27,
@@ -225,11 +233,13 @@ function remesh(master,id,far,world){
     return {data:Buffer.concat([header,json,pad,bin,...parts]),tris,calls:batches.size};
 }
 for(const dir of ["world","game","distant"])mkdirSync(join(out,dir),{recursive:true});
-for(const id of [...Object.keys(partNames),...Object.keys(worldNames)]){
-    const world=Object.hasOwn(worldNames,id),master=read(id);
+// The art library also ships a standalone radio. Valid in-game orders
+// use WaveSpeedlink, so the legacy part has no corresponding field type.
+for(const id of [...Object.keys(partNames),"radio",...Object.keys(worldNames)]){
+    const world=Object.hasOwn(worldNames,id),master=machined.includes(id)?null:read(id);
     const row=[id];
     for(const far of [false,true]){
-        const {data,tris,calls}=remesh(master,id,far,world);
+        const {data,tris,calls}=master?remesh(master,id,far,world):moduleModel(id,far);
         writeFileSync(join(out,world?"world":far?"distant":"game",id+(world&&far?"-far":"")+".glb"),data);
         row.push(tris,calls);
     }

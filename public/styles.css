@@ -651,15 +651,9 @@ pre { overflow: auto; max-height: 260px; margin: 8px 0 0; font: .75rem/1.45 var(
 #stock-choices input[type="checkbox"], #spare-choices input[type="checkbox"], #ffa-custom-parts input { width: 20px; height: 20px; min-height: 0; margin: 0; }
 .speedlink-controls { display: grid; gap: 12px; }
 .direction-pad { display: flex; flex-wrap: wrap; gap: 7px; }
-.direction-pad button, .camera-actions button[data-aim] { min-width: var(--small-control); }
-.camera-actions button[data-aim] { padding-inline: 0; }
+.direction-pad button { min-width: var(--small-control); }
 .direction-pad button { touch-action: none; user-select: none; }
 .direction-pad button:active { background: var(--primary); color: var(--on-primary); }
-.camera-images { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; }
-.camera-images:empty { display: none; }
-.camera-images figure { margin: 0; min-width: 0; }
-.camera-images img { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--field); border-radius: var(--shape-tile); }
-.camera-images figcaption { margin-top: 5px; font-size: .85rem; color: var(--muted); }
 
 .invite-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 8px; }
 .invite-details > div { background: var(--field); border: 1px solid var(--line); border-radius: var(--shape-tile); padding: 12px; min-width: 0; }
@@ -718,11 +712,6 @@ pre { overflow: auto; max-height: 260px; margin: 8px 0 0; font: .75rem/1.45 var(
 #ffa-workshop h3 { margin-top: 0; }
 .ffa-link-option { display: flex; align-items: center; gap: 7px; padding-block: 4px; }
 .ffa-link-option input { width: 20px; min-height: 20px; margin: 0; }
-.debug-option:not([hidden]) { display:flex; align-items:center; gap:8px; font-size:.875rem; }
-.debug-option input { width:20px; height:20px; min-height:0; flex:none; margin:0; }
-#debug-camera { grid-column:1 / -1; }
-#debug-camera canvas { display:block; width:100%; max-width:1100px; margin-inline:auto; aspect-ratio:16 / 9; background:#132935; border-radius:12px; }
-#debug-camera canvas[hidden] { display:none; }
 .room-preview { margin: 0; width: min(100%, 480px); }
 .room-preview figcaption { margin-bottom: .45rem; font-weight: 600; }
 .room-preview canvas { display: block; width: 100%; height: auto; border-radius: .75rem; }
@@ -763,7 +752,7 @@ pre { overflow: auto; max-height: 260px; margin: 8px 0 0; font: .75rem/1.45 var(
 [data-view=game] .game-title { display:none; }
 [data-view=game] .intro { justify-content:flex-end; border:0; }
 [data-screen=room] main { align-content:start; }
-.workbench > :is(#debug-camera,#camera-panel,#drone-model-panel) { grid-column:1/-1; }
+.workbench > #drone-model-panel { grid-column:1/-1; }
 .workbench > :is(#drone-model-panel,.map-key) { margin:0; padding:8px 12px; background:var(--panel); border-radius:12px; }
 #operation-status:empty, #operation-status:has(:only-child:empty) { display:none; }
 #operation-status p { margin:0; }
@@ -859,8 +848,7 @@ pre { overflow: auto; max-height: 260px; margin: 8px 0 0; font: .75rem/1.45 var(
 
 .android-client :is(#resign-match,#pvp-cargo,#pvp-ammo,
     #mission-goal,.command-console,.roster-line,#map-object-actions,
-    #play-controls,.map-key,.campaign-card,
-    #debug-focus,#debug-camera .button-group,#camera-panel .camera-actions) { display:none; }
+    #play-controls,.map-key,.campaign-card) { display:none; }
 .android-client #connection { grid-template-columns:minmax(0,1fr); }
 .android-client #map-command-bar { display:block; }
 .android-client #map-command-bar[hidden] { display:none; }

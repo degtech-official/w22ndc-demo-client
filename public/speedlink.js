@@ -69,7 +69,7 @@ export class Speedlink {
         switch (packet[0]) {
             case 2:
                 this.tickHz = packet[3];
-                this.send([3, ++requestId, unit, this.control ? 1 : 0, 71, 20]);
+                this.send([3, ++requestId, unit, this.control ? 1 : 0, 199, 20]);
                 return;
             case 4:
                 this.stream = packet[2];
@@ -127,6 +127,9 @@ export class Speedlink {
         const self = this.groups.get(1)?.values().next().value;
         const contact = this.groups.get(2)?.values().next().value;
         const objective = this.groups.get(64)?.get(0);
+        const pose = this.groups.get(128)?.get(self?.[0]);
+        const weapon = pose ? {weaponHeadingRadians:pose[1]/1e6,weaponElevationRadians:pose[2]/1e6,
+            lastShotTick:pose[3]<0?null:pose[3]} : undefined;
         const pursuer = self ? point(...self.slice(1)) : null;
         const target = contact ? { ...point(...contact.slice(2, 5)),
             widthMeters:contact[5] == null ? null : contact[5] / 100,
@@ -144,7 +147,7 @@ export class Speedlink {
         this.lastTick = tick;
         const walls = [...(this.groups.get(4)?.values() ?? [])].map(([, x, y, width, depth, height]) =>
             ({ ...point(x, y, 0), width: width / 100, height: depth / 100, heightMeters: height / 100 }));
-        this.handlers.frame({ tick, pursuer, altitudeMeters: pursuer?.z, visibleTarget: target && { position: target },
+        this.handlers.frame({ tick, pursuer, weapon, altitudeMeters: pursuer?.z, visibleTarget: target && { position: target },
             visibleWalls: walls, captureTicks: objective?.[2], requiredTicks: objective?.[3] });
     }
 

@@ -1,3 +1,4 @@
+import {runningOrders} from "./tactical-scene.js";
 import {partNames,partKey} from "./world-models.js";
 import {partFacts,renderEquipment} from "./selection-hud.js";
 
@@ -11,7 +12,7 @@ const button=(caption,title,run)=>{
 const setText=(id,text)=>{if(el(id).textContent!==text)el(id).textContent=text;};
 const name=p=>partNames[partKey(p)]??"Деталь";
 const stockOf=state=>(state.arena?.workshop?.stock??state.stock??[]).map(record=>record.part??record);
-const reservedIds=book=>new Set([book?.current,...(book?.queue??[])].flatMap(o=>o?.partIds??[]));
+const reservedIds=book=>new Set([...runningOrders(book),...(book?.queue??[])].flatMap(o=>o?.partIds??[]));
 const minHealth=state=>state.arena?.workshop?.requiredPartCondition??state.requiredPartCondition??1;
 
 export function createFieldPanel({redraw,refresh,renderFacts,request,send,dropCargo,dismantle,report,actions,types,clearGroup,clearPending}) {
@@ -99,14 +100,15 @@ export function createFieldPanel({redraw,refresh,renderFacts,request,send,dropCa
     }
 
     function showQueue(orders,canEdit) {
-        const all=[orders?.current,...(orders?.queue??[])].filter(Boolean);
-        const key=JSON.stringify([owner,all,canEdit,!!orders]);
+        const running=runningOrders(orders);
+        const all=[...running,...(orders?.queue??[])];
+        const key=JSON.stringify([owner,all,running.length,canEdit,!!orders]);
         if (list.dataset.key===key) return;
         list.dataset.key=key;
         el("queue-clear").hidden=!canEdit||(!all.length && !!owner);
         setText("queue-title","Очередь"+(all.length?" · "+all.length:""));
         list.replaceChildren(...all.map((o,i)=>{
-            const li=document.createElement("li"), current=orders.current?.id===o.id;
+            const li=document.createElement("li"), current=i<running.length;
             li.dataset.order=o.id;
             li.classList.toggle("executing",current);
             const title=actions[o.type]??({ASSEMBLE:"Сборка",ASSEMBLE_COLLECTOR:"Сборка",DEPLOY_COLLECTOR:"Вызов сборщика"})[o.type]??o.type;
@@ -114,12 +116,12 @@ export function createFieldPanel({redraw,refresh,renderFacts,request,send,dropCa
                 o.partIds?.length?" · деталей "+o.partIds.length:o.headingRadians!=null?" · "+Math.round(o.headingRadians*180/Math.PI)+"°":"";
             const label=make("span",title+target);
             label.title=(current?"Выполняется":"В очереди")+" · № "+o.id;
-            li.append(make("small",current?"Сейчас":String(i+1)),label);
+            li.append(make("small",current?"Сейчас":String(i-running.length+1)),label);
             if (canEdit) {
                 for (const offset of [-1,1]) {
                     const next=all[i+offset], b=button(offset<0?"↑":"↓",(offset<0?"Выше":"Ниже")+" · "+title,()=>
                         edit({action:"SWAP",orderId:o.id,otherId:next.id}));
-                    b.disabled=!next;li.append(b);
+                    b.disabled=!next || current && i+offset<running.length;li.append(b);
                 }
                 li.append(button(owner==="workshop"?"Отменить":"×",(owner==="workshop"?"Отменить":"Удалить")+" · "+title,()=>edit({action:"REMOVE",orderId:o.id})));
             }
@@ -321,8 +323,6 @@ export function assemblyAbilities(chosen) {
     if(has("PRESS_HEAD")) abilities.push("Ударный пресс");
     if(has("LOCATOR")) abilities.push("Обзор и ретрансляция");
     if(has("WAVESPEEDLINK_MODULE")) abilities.push("WaveSpeedlink");
-    if(has("PHOTO_CAMERA")) abilities.push("Фото");
-    if(has("VIDEO_CAMERA")) abilities.push("Видео");
     if(active.some(p=>p.type.endsWith("_GUN"))) abilities.push("Стрельба");
     const arms=active.filter(p=>p.type==="MANIPULATOR").map(p=>p.condition).sort((a,b)=>b-a).slice(0,2);
     if(arms.length) {

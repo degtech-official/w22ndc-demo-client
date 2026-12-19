@@ -247,7 +247,6 @@
 #field-content .room-actions {margin-top:12px}
 #field-content #pvp-hud {flex-wrap:wrap;margin:0}
 #field-dialog[data-panel=room-tools] {width:min(920px,94vw)}
-#field-dialog[data-panel=debug-camera] {width:min(940px,94vw)}
 #field-dialog .card {box-shadow:none}
 [data-screen=field] #map-object-actions {position:fixed;inset:auto;z-index:6;width:min(254px,90vw);border-radius:16px;padding:10px;overflow:auto;background:var(--surface);color:var(--ink);box-shadow:0 12px 36px #00102b55;border:1px solid var(--outline)}
 #map-object-actions .command-row {display:grid;gap:4px}

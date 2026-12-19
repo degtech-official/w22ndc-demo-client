@@ -25,7 +25,6 @@
         <nav id="battle-nav" aria-label="Игра" hidden>
             <button type="button" class="glass icon-button" id="open-room" title="Комната" aria-label="Комната" aria-haspopup="dialog"><svg class="glyph" aria-hidden="true"><use href="#ic-people"/></svg></button>
             <button type="button" class="glass icon-button" id="open-help" title="Цель и управление" aria-label="Цель и управление" aria-haspopup="dialog">?</button>
-            <button type="button" class="glass icon-button" id="open-camera" title="Камера" aria-label="Камера" aria-haspopup="dialog" hidden><svg class="glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h12v12H3z M15 10l6-3v10l-6-3z"/></svg></button>
         </nav>
         <div class="page-actions">
             <div class="network">
@@ -128,7 +127,6 @@
                     <option value="training-range">Полигон</option>
                     <option value="wave-speedlink">WaveSpeedlink · погоня</option>
                     <option value="part-condition">Состояние деталей</option>
-                    <option value="camera-training">Связной · камеры</option>
                     <option value="recovery">Восстановление</option>
                     <option value="artifact-hunt" hidden>Поиск артефакта</option>
                     <option value="ffa" hidden>Полное уничтожение (FFA)</option>
@@ -146,7 +144,6 @@
                 <span class="public"><span>Открытая игра</span><svg class="glyph" aria-hidden="true"><use href="#ic-globe"/></svg></span>
             </label>
             <div class="room-option">
-            <label id="debug-match-option" class="debug-option" hidden><input name="debug" type="checkbox" aria-describedby="room-hint">Отладочная 3D-камера</label>
               <small id="room-hint"></small>
             </div>
             <footer><button type="button" data-cancel>Отмена</button><button id="new-mission" type="button" class="primary">Создать комнату</button></footer>
@@ -350,7 +347,6 @@
                     <button id="deploy" type="button" hidden>Вызвать сборщика</button>
                     <div id="dock-actions" hidden></div>
                     <button id="map-link" type="button" hidden>Пилотирование</button>
-                    <button id="map-optics" type="button" hidden>Управление камерой</button>
                 </div>
                 <div id="map-cargo-actions" class="command-row"></div>
                 <div class="command-row">
@@ -367,31 +363,6 @@
             </section>
         </section>
         <div class="workbench">
-            <section id="debug-camera" class="card" aria-labelledby="debug-title" hidden>
-                <header class="section-header"><h2 id="debug-title">Камера DEBUG_SCOUT</h2></header>
-                <div class="controls-body">
-                    <div class="command-row camera-actions">
-                        <button id="debug-video" class="primary" type="button">Начать трансляцию</button>
-                        <select id="debug-focus" aria-label="Навести камеру на свой дрон" disabled><option value="">Навести на дрона…</option></select>
-                        <select id="debug-zoom" aria-label="Увеличение камеры" disabled><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select>
-                        <div class="button-group" role="group" aria-label="Направление камеры">
-                            <button type="button" class="tonal" data-debug-aim="-15 0" aria-label="Камера влево" disabled>←</button>
-                            <button type="button" class="tonal" data-debug-aim="15 0" aria-label="Камера вправо" disabled>→</button>
-                            <button type="button" class="tonal" data-debug-aim="0 15" aria-label="Камера вверх" disabled>↑</button>
-                            <button type="button" class="tonal" data-debug-aim="0 -15" aria-label="Камера вниз" disabled>↓</button>
-                        </div>
-                        <div class="button-group" role="group" aria-label="Полёт камеры">
-                            <button type="button" class="tonal" data-debug-fly="8 0" disabled>Вперёд</button>
-                            <button type="button" class="tonal" data-debug-fly="-8 0" disabled>Назад</button>
-                            <button type="button" class="tonal" data-debug-fly="0 3" disabled>Выше</button>
-                            <button type="button" class="tonal" data-debug-fly="0 -3" disabled>Ниже</button>
-                        </div>
-                    </div>
-                    <p class="notice" role="status"></p>
-                    <canvas aria-label="Видеопоток с отладочной камеры" hidden></canvas>
-                </div>
-            </section>
-
             <details id="drone-model-panel" hidden>
                 <summary>3D-сборка и детали</summary>
                 <div class="button-group" role="group" aria-label="Деталь дрона">
@@ -458,29 +429,6 @@
 
                 </div>
             </details>
-
-            <section id="camera-panel" class="card" aria-labelledby="camera-title" hidden>
-                <header class="section-header"><h2 id="camera-title">Камеры Связного</h2><span id="camera-angles"></span></header>
-                <div class="controls-body">
-                    <div class="command-row camera-actions">
-                        <div class="button-group" role="group" aria-label="Направление камеры">
-                            <button type="button" class="tonal" data-aim="-10 0" aria-label="Камера влево">←</button>
-                            <button type="button" class="tonal" data-aim="10 0" aria-label="Камера вправо">→</button>
-                            <button type="button" class="tonal" data-aim="0 10" aria-label="Камера вверх">↑</button>
-                            <button type="button" class="tonal" data-aim="0 -10" aria-label="Камера вниз">↓</button>
-                        </div>
-                        <button id="take-photo" type="button">Сделать снимок</button>
-                        <button id="toggle-camera-video" class="primary" type="button">Начать трансляцию</button>
-                    </div>
-                    <p id="camera-progress" class="notice"></p>
-                    <p id="camera-feedback" class="notice" role="status"></p>
-                    <div class="camera-images">
-                        <figure hidden><img id="camera-video" alt="Видеотрансляция с камеры Связного"><figcaption>Трансляция</figcaption></figure>
-                        <button id="watch-photo" type="button" hidden>Показать последний снимок</button>
-                        <figure hidden><img id="camera-photo" alt="Последний снимок с камеры Связного"><figcaption id="photo-caption">Снимок</figcaption></figure>
-                    </div>
-                </div>
-            </section>
 
             <section class="card campaign-card" aria-labelledby="campaign-title" hidden>
                 <header class="section-header"><h2 id="campaign-title">Прогресс кампании</h2></header>
