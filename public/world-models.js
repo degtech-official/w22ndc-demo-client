@@ -38,7 +38,11 @@ export function markerModel(m) {
         case "pile":return pileKey(m.pileId??m.objectId);
         case "wall":return obstacleKind(m.width,m.depth??m.height,m.heightMeters);
         case "wagon":return "trailer";
-        case "center":case "workshop":case "target":case "pad":case "artifact":return m.kind;
+        case "workshop": {
+            const lines=m.lanes??(m.width===16?Math.round((m.depth-1.2)/6.4):1);
+            return lines>1&&lines<=5?"workshop-"+lines:"workshop";
+        }
+        case "center":case "target":case "pad":case "artifact":return m.kind;
     }
     const parts=installedParts(m);
     if(parts.length)return parts;

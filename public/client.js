@@ -499,19 +499,32 @@ function observation(state, scenario) {
         inSight(m,coverage) && (optical.has(markerKey(m)) || (!m.objectId && opticalPositions.has(m.x+","+m.y)) || m.kind==="pad")));
     if(scenario===FFA)separateContacts(markers);
     const terrain=session.layout;
-    const shop=state.arena?.workshop?.position??state.workshopPosition??terrain?.workshop;
-    if (shop && (state.arena?.workshop || state.workshop)) {
+    const factory=state.arena?.workshop;
+    const shop=factory?.position??state.workshopPosition??terrain?.workshop;
+    const hall=factory?.layout??state.workshopLayout??terrain?.workshopLayout;
+    const plot=hall?.reserved;
+    const gate=factory?.exit??state.workshopExit;
+    const gateBusy=factory?.blocking?.length>0 || state.workshopExit &&
+        [state.collector,state.assembledDrone?.position].some(p=>p && Math.hypot(p.x-state.workshopExit.x,p.y-state.workshopExit.y)<=2.5);
+    if (shop && (factory || state.workshop)) {
         const team=state.competitive?.team ?? "BLUE";
         const id=state.competitive?"workshop:"+team:"workshop";
-        const building=markers.find(m=>m.objectId===id || m.kind==="workshop" && m.x===shop.x && m.y===shop.y);
-        if (!building) markers.push({...shop,kind:"workshop",width:12,depth:14,heightMeters:7,objectId:id,team,own:true});
-        else Object.assign(building,{team,own:true});
+        const box=hall?.building,center=box?.center??shop;
+        const building=markers.find(m=>m.objectId===id || m.kind==="workshop" && m.x===center.x && m.y===center.y);
+        const info={...center,kind:"workshop",width:box?.widthMeters??building?.width??12,
+            depth:box?.depthMeters??building?.depth??14,heightMeters:box?.heightMeters??7,objectId:id,team,own:true,
+            lanes:hall?.bays?.length,facingX:hall?.facingX,storage:hall?.storage};
+        if(!building)markers.push(info);
+        else Object.assign(building,info);
     }
+    const gates=hall?.bays?.map(b=>{
+        const line=state.arena?.systems?.shop?.lines?.find(l=>l.line===b.line);
+        return {...b,busy:line ? !!(line.blocked||line.blocking?.length) : !!gateBusy};
+    });
     if (!terrain) return {...observed,markers,coverage};
     return {...observed,markers,coverage,walls:terrain.walls,
-        gate:state.arena?.workshop?.exit??state.workshopExit,workshop:shop,
-        gateBusy:state.arena?.workshop?.blocking?.length>0 || state.workshopExit &&
-            [state.collector,state.assembledDrone?.position].some(p=>p && Math.hypot(p.x-state.workshopExit.x,p.y-state.workshopExit.y)<=2.5),
+        gate,workshop:shop,gateBusy,gates,
+        reserved:plot && {...plot.center,width:plot.widthMeters,depth:plot.depthMeters},
         bounds:{left:0,top:0,right:terrain.width,bottom:terrain.height},
         // Unidentified spawn sites are part of the landscape. Never persist a contact or its loot.
         sites:terrain.piles.filter(p=>!inSight(p,coverage))};
@@ -2371,7 +2384,7 @@ const updateFieldPanel=createFieldPanel({
     dropCargo(actor,id) {
         const pose=plannedUnit(actor);
         const drop={type:"DROP_CARGO",unitId:actor.unitId,partIds:[id]};
-        const side=commandsFor(actor).includes("TURN") && putBeside(pose,mapObjects(),scene.bounds);
+        const side=commandsFor(actor).includes("TURN") && putBeside(pose,mapObjects(),scene.bounds,scene.reserved);
         return sendMapOrders(side?.length?[side[0],drop,side[2]]:[drop],actor);
     },
     redraw:drawMap,refresh:renderSelectionHud,renderFacts:renderSelectionFacts,
@@ -2477,7 +2490,7 @@ function performHudAction(type) {
     if(type==="SALVO"){changeMapMode(type,"Укажите точку в зоне обзора локатора");return;}
     if(type==="BESIDE"){
         const actors=markedUnits().filter(m=>commandsFor(m).includes("TURN") && commandsFor(m).includes("PUT_GROUND") && personalAction(selectedActor(m),"PUT_GROUND"));
-        const orders=actors.flatMap(m=>putBeside(plannedUnit(m),mapObjects(),scene.bounds));
+        const orders=actors.flatMap(m=>putBeside(plannedUnit(m),mapObjects(),scene.bounds,scene.reserved));
         if(!orders.length){mapFeedback("Нет свободного места сбоку.","error");return;}
         void sendMapOrders(orders,actors[0]);return;
     }

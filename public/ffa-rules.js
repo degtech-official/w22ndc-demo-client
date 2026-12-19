@@ -50,8 +50,8 @@ export const ffaRules = {
     },
     {
       "id": "drive-west",
-      "depth": -13,
-      "offset": -25,
+      "depth": -15,
+      "offset": -42,
       "zone": "local",
       "guaranteed": {
         "hull-s": 2,
@@ -97,8 +97,8 @@ export const ffaRules = {
     },
     {
       "id": "hangar-west",
-      "depth": -28,
-      "offset": -14,
+      "depth": -36,
+      "offset": -22,
       "zone": "local",
       "guaranteed": {
         "hull-s": 3,

@@ -30,7 +30,7 @@ test("Every machined part rebuilds exactly at both distances",async()=>{
 
 test("Every part and field model loads at both distances with the same envelope",async()=>{
     const names=[...Object.keys(partNames),...Object.keys(worldNames)];
-    assert.equal(names.length,58);
+    assert.equal(names.length,62);
     let near=0,far=0,extraNear=0,extraFar=0;
     for(const id of names){
         let size,previous;
@@ -45,8 +45,16 @@ test("Every part and field model loads at both distances with the same envelope"
                 assert.ok(g.index.count%3===0,id);
                 triangles+=g.index.count/3;batches++;
             });
-            assert.ok(batches>0&&batches<=(id==="manipulator"?42:6),id);
-            assert.ok(triangles>0&&triangles<=(tier==="game"?16000:4800),id);
+            const shop=id.startsWith("workshop");
+            const lanes=shop?Number(id.split("-")[1]??1):0;
+            assert.ok(batches>0&&batches<=(id==="manipulator"?42:shop?(tier==="game"?20:12):6),id);
+            const budget=shop?(tier==="game"?5000+7400*lanes:1200+1400*lanes):tier==="game"?16000:4800;
+            assert.ok(triangles>0&&triangles<=budget,id);
+            if(shop){
+                for(const node of ["Gantry","Roof","Hoist","Transfer"])assert.ok(root.getObjectByName(node),node);
+                const dim=new three.Box3().setFromObject(root,true).getSize(new three.Vector3());
+                assert.ok(dim.distanceTo(new three.Vector3(16,7,lanes*6.4+1.2))<.002,id);
+            }
             const dims=new three.Box3().setFromObject(root,true).getSize(new three.Vector3());
             assert.ok(dims.toArray().every(v=>v>0&&Number.isFinite(v)),id);
             if(Object.hasOwn(envelopes,id)){
@@ -55,11 +63,11 @@ test("Every part and field model loads at both distances with the same envelope"
             }
             if(tier==="game"){
                 size=dims;previous=triangles;
-                if(machined.includes(id))extraNear+=triangles;else near+=triangles;
+                if(machined.includes(id))extraNear+=triangles;else if(lanes<=1)near+=triangles;
             }else{
                 assert.ok(triangles<previous,id);
                 assert.ok(size.distanceTo(dims)<.0001,id);
-                if(machined.includes(id))extraFar+=triangles;else far+=triangles;
+                if(machined.includes(id))extraFar+=triangles;else if(lanes<=1)far+=triangles;
             }
         }
     }

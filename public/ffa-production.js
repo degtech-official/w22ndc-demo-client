@@ -101,7 +101,11 @@ export function systemRows(state,marker,shop,details) {
             ['Ждут сборки',String(s.waiting)],['Разборка',!s.recycler?'Нет секции':s.working?label(s.working)+' · '+sec(s.ready-data.time):'Свободна'],
             ['Склад сырья',stat(s.raw)]);
         if(s.unique.length)result.push(['Редкие оригиналы',s.unique.map(label).join(', ')]);
-        if(w.blocking.length)result.push(['У выезда',w.blocking.join(', ')]);
+        if(w.layout){
+            const b=w.layout.building;
+            result.push(['Габариты',[b.widthMeters,b.depthMeters,b.heightMeters].map(v=>+v.toFixed(1)).join(' × ')+' м']);
+            for(const l of s.lines)result.push(['Ворота '+l.line,l.blocking?.join(', ')||(l.blocked?'Дрон ждёт выезда':'Свободны')]);
+        } else if(w.blocking.length)result.push(['У выезда',w.blocking.join(', ')]);
     }
     const u=data.units[marker?.unitId];
     if(!u)return result;
@@ -188,10 +192,11 @@ export function createProduction({active,send,cancel}) {
         const s=systems.shop;
         put(node('ffa-ledger'),unitId?unitId+'  /  '+stat(systems.units[unitId].raw):
             'Корпуса '+tierName[workshop.tier]+'   ·   Склад '+stat(s.raw)+'\n'+workshop.stock.length+
-            ' дет.   ·   В очереди '+s.waiting+(workshop.blocking.length?'   ·   Выезд занят':''));
+            ' дет.   ·   В очереди '+s.waiting+'   ·   Свободно ворот '+s.lines.filter(l=>!l.blocked&&!l.blocking?.length).length+' / '+s.lines.length);
         if(!unitId) {
             const lines=s.lines.map(l=>[l.receipt,'Линия '+l.line+'  /  '+(!l.job?'свободна':
-                (extraOrders[l.job]??'Сборка')+' · '+(l.blocked?'освободите выезд':sec(l.ready-systems.time)))]);
+                (extraOrders[l.job]??'Сборка')+' · '+(l.blocked?'ожидание выезда':sec(l.ready-systems.time)))+
+                (l.blocking?.length?' · у ворот '+l.blocking.join(', '):'')]);
             lines.push([s.conversion,'Секция  /  '+(!s.recycler?'не установлена':!s.working?'свободна':
                 label(s.working)+' · '+sec(s.ready-systems.time))]);
             const key=JSON.stringify(lines.map(([n])=>n));

@@ -57,7 +57,8 @@ export function routeApproach(orders,actor,scene,from=actor) {
     if (!actor || actor.airborne || orders.length<2 || orders[0].type!=="GO") return orders;
     const goal=orders[0].target;
     const padding=Math.max(radius(actor),({m:2.24,l:4.2,s:1.35})[actor.hull]??1.2)+.4;
-    const boxes=[...scene.walls,...scene.markers.filter(m=>["center","workshop","pile"].includes(m.kind))].flatMap(m=>{
+    const boxes=[...scene.walls,...(scene.reserved?[scene.reserved]:[]),
+        ...scene.markers.filter(m=>["center","workshop","pile"].includes(m.kind))].flatMap(m=>{
         const w=(m.width/2 || m.radius || 0)+padding, h=((m.depth??m.height)/2 || m.radius || 0)+padding;
         const inside=p=>Math.abs(p.x-m.x)<=w && Math.abs(p.y-m.y)<=h;
         if(inside(from) || inside(goal))return [];
@@ -113,38 +114,48 @@ function atPile(actor,marker,pile) {
 
 // All three commands are normal unit orders. Keep the original direction even if
 // the HTTP snapshot changes between the two turns.
-export function putBeside(actor,objects=[],bounds) {
+export function putBeside(actor,objects=[],bounds,reserved) {
     const original=actor.heading??0;
     const side=[1,-1].map(s=>angle(original+s*Math.PI/2));
     const free=side.find(heading=>{
         const target=point(actor,heading,3.2);
         if(bounds && (target.x<bounds.left+.6 || target.x>bounds.right-.6 || target.y<bounds.top+.6 || target.y>bounds.bottom-.6))return false;
+        if(reserved && Math.abs(target.x-reserved.x)<reserved.width/2+.65 && Math.abs(target.y-reserved.y)<reserved.depth/2+.65)return false;
         return objects.every(m=>m.unitId===actor.unitId || distance(m,target)>radius(m)+.65);
     });
     if(free==null)return [];
     return [command(actor,"TURN",{headingRadians:free}),command(actor,"PUT_GROUND"),command(actor,"TURN",{headingRadians:original})];
 }
 
+// The entire construction pad is protected from the first tick. Keep the
+// rectangular strip in front of every open gate free even for long chassis.
+export function clearOfWorkshop(p,layout,margin,allowExit=false){
+    if(!layout)return true;
+    const r=layout.reserved;
+    if(Math.abs(p.x-r.center.x)<r.widthMeters/2+margin && Math.abs(p.y-r.center.y)<r.depthMeters/2+margin)return false;
+    return allowExit || layout.bays.every(b=>distance(p,b.exit)>margin+1.6);
+}
+
 export function dockOrders(actor,building,state,type) {
     const workshop=state.arena?.workshop;
     const shop=workshop?.position??state.workshopPosition;
-    const exit=workshop?.exit??state.workshopExit;
-    const home=shop??building;
-    const range=state.arena?.deliveryRadiusMeters??6.5;
+    const layout=workshop?.layout??state.workshopLayout;
+    const bays=layout?.bays??[{position:shop??building,exit:workshop?.exit??state.workshopExit}];
+    const nearest=bays.map(b=>b.position).sort((a,b)=>distance(a,actor)-distance(b,actor))[0];
+    const range=state.arena?.deliveryRadiusMeters??(state.workshopLayout?13:6.5);
     const orders=[];
-    if(distance(actor,home)>range || actor.altitude>2.5) {
-        let target=approach(actor,home,range-.35);
-        if(shop && !actor.airborne) {
-            // Keep the doorway clear and avoid cutting through the adjacent HQ.
+    if(distance(actor,nearest)>range || actor.altitude>2.5) {
+        let target=approach(actor,nearest,range-.35);
+        if(shop) {
             const base=state.arena?.base.position??state.center?.position??state.workshop?.position;
-            const size=actor.hull==="l"?3.9:actor.hull==="m"||actor.kind==="collector"?2.24:1;
-            const clearance=2.5+size+.22;
-            const choices=Array.from({length:48},(_,i)=>point(home,i*Math.PI/24,range-.25))
-                .filter(p=>Math.max(Math.abs(p.x-home.x),Math.abs(p.y-home.y))>=Math.min(range-.25,clearance)
-                    && p.x>=size && p.y>=size && (!base||Math.max(Math.abs(p.x-base.x),Math.abs(p.y-base.y))>4+size)
-                    && (!exit||type==="DISASSEMBLE"||distance(p,exit)>size+1))
+            const size=actor.hull==="l"?4.2:actor.hull==="m"||actor.kind==="collector"?2.24:1;
+            const allowExit=type==="DISASSEMBLE";
+            const choices=bays.flatMap(b=>Array.from({length:48},(_,i)=>point(b.position,i*Math.PI/24,range-.25)))
+                .filter(p=>p.x>=size && p.y>=size && (!base||Math.max(Math.abs(p.x-base.x),Math.abs(p.y-base.y))>4+size)
+                    && clearOfWorkshop(p,layout,size+.28,allowExit)
+                    && (layout||allowExit||!bays[0].exit||distance(p,bays[0].exit)>size+1))
                 .sort((a,b)=>distance(a,actor)-distance(b,actor));
-            if(choices.length)target=go(actor,choices[0]);
+            if(choices.length)target=go(actor,actor.airborne?{...choices[0],z:1}:choices[0]);
         }
         orders.push(target);
     }

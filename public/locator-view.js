@@ -78,7 +78,7 @@ export function projectLocatorView(summary, observations, previous) {
         const id = Number(item.id.split(":")[1]);
         if (!visiblePiles.has(id)) visiblePiles.set(id,{ id, position: item.position, radiusMeters: item.radiusMeters });
     }
-    return { ...core, workshop: core.center, workshopPosition: workshop?.position, workshopExit: workshop?.exit, docked: workshop?.docked??[], scout: aircraft.scout?.position, scoutAltitudeMeters: aircraft.scout?.altitudeMeters,
+    return { ...core, workshop: core.center, workshopPosition: workshop?.position, workshopExit: workshop?.exit, workshopLayout: workshop?.layout, docked: workshop?.docked??[], scout: aircraft.scout?.position, scoutAltitudeMeters: aircraft.scout?.altitudeMeters,
         scoutSystems: aircraft.scout?.systems, collector: collector?.position, collectorHeadingRadians: collector?.headingRadians,
         assembledDrone, visiblePile: pile?.position, reportedPile: facts?.reportedPile?.position,
         reportedPileId: facts?.reportedPile?.id, piles: [...visiblePiles.values()],

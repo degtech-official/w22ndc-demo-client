@@ -33,8 +33,17 @@ function read(id){
         if(articulated&&children)rest.children=children;
         return rest;
     });
-    function walk(nodeIndex,parent){
+    // Only the moving groups survive batching. One crane, one hoist, one
+    // conveyor carriage and one roof, even in a five-line workshop.
+    const works=id.startsWith("workshop");
+    function walk(nodeIndex,parent,parentIndex=0){
         const node=doc.nodes[nodeIndex],at=add(parent,node.translation||zero);
+        let moving=0;
+        if(works&&["Gantry","Hoist","Transfer","Roof"].includes(node.name)){
+            const {mesh,children,...rest}=node;
+            moving=nodes.push(rest)-1;
+            (nodes[parentIndex].children??=[]).push(moving);
+        }
         if(node.rotation||node.scale)throw Error("Non-translation transform in "+id);
         for(const p of doc.meshes[node.mesh]?.primitives||[]){
             const a=p.attributes.POSITION,ind=doc.accessors[p.indices];
@@ -49,10 +58,10 @@ function read(id){
                 normals.set(vertices.subarray(i*2+3,i*2+6),i);
             }
             const gimbal=id==="training-gun" && (node.name==="Gimbal" || node.name==="Optic");
-            surfaces.push({index:articulated?nodeIndex:gimbal?1:0,origin:articulated?at:zero,
+            surfaces.push({index:articulated?nodeIndex:gimbal?1:moving,origin:articulated||moving?at:zero,
                 positions,normals,indices,mat:doc.materials[p.material]});
         }
-        for(const child of node.children||[])walk(child,at);
+        for(const child of node.children||[])walk(child,at,moving);
     }
     walk(0,zero);
     if(id==="training-gun"){
@@ -97,13 +106,13 @@ function simplify(surface,length,far,world,id,limits){
     const accent=mat.name==="TEAM_LIGHT"||mat.emissiveFactor?.some(v=>v>0);
     const scale=opt.getScale(positions,3);
     const joint=id==="manipulator";
-    const local=joint?Math.min(length,scale*2):length;
-    // A generous tolerance can flatten the lower corners of the workshop
-    // portals into the lanes that must fit two loaded L chassis.
-    const error=local*(far?(id==="workshop"?.015:.023):.007)*(accent?.55:1);
+    const hall=id.startsWith("workshop");
+    const local=joint?Math.min(length,scale*2):hall?Math.min(length,16):length;
+    // Keep the 5.7 m gates open even on the widest deck.
+    const error=local*(far?(hall?.015:.023):.007)*(accent?.55:1);
     const {source,split}=welded(positions,indices,normals);
     const tracks=/^(left|right)-/.test(id);
-    const ratio=far?(world?.016:.024):tracks?.092:id==="workshop"?.096:world?.105:.14;
+    const ratio=far?(world?.016:.024):tracks?.092:hall?.079:world?.105:.14;
     const count=Math.max(far?8:16,Math.floor(indices.length/3*ratio))*3;
     if(source.length<=count)return indices;
     const prune=local*(far?.019:.005)*(accent?.24:1);
@@ -236,6 +245,7 @@ for(const dir of ["world","game","distant"])mkdirSync(join(out,dir),{recursive:t
 // The art library also ships a standalone radio. Valid in-game orders
 // use WaveSpeedlink, so the legacy part has no corresponding field type.
 for(const id of [...Object.keys(partNames),"radio",...Object.keys(worldNames)]){
+    if(process.argv.length>4&&!process.argv.slice(4).includes(id))continue;
     const world=Object.hasOwn(worldNames,id),master=machined.includes(id)?null:read(id);
     const row=[id];
     for(const far of [false,true]){

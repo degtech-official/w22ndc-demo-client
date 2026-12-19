@@ -1,4 +1,4 @@
-import { groundRoute } from './map-actions.js';
+import { clearOfWorkshop, groundRoute } from './map-actions.js';
 import { ffaRules } from './ffa-rules.js';
 
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
@@ -56,8 +56,9 @@ export async function playFfa(game) {
 
     function obstacles(unit,goal,extra) {
         const padding=(unitSizes[unit.role]??.9)+(unit.tow?.length?2.2:.5);
-        const ownShop=workshop()?.position;
-        const boxes=[...terrain,...extra,...(ownShop?[{point:ownShop,width:12,depth:14}]:[]),
+        const area=workshop()?.layout?.reserved;
+        const ownShop=area?.center??workshop()?.position;
+        const boxes=[...terrain,...extra,...(ownShop?[{point:ownShop,width:area?.widthMeters??12,depth:area?.depthMeters??14}]:[]),
             ...game.state().objects.filter(o=>o.kind==='WALL'||o.kind==='CENTER'||o.kind==='WORKSHOP').map(o=>
             ({point:o.position,width:o.widthMeters,depth:o.depthMeters}))];
         for (const other of arena().units) {
@@ -144,16 +145,20 @@ export async function playFfa(game) {
 
     async function unload(id) {
         if (!actor(id)?.cargo.length && !actor(id)?.tow.length) return;
-        const dock=arena().workshop.position;
-        if(!dock)throw Error('Не удалось получить координаты цеха.');
+        const {layout,position,exit}=arena().workshop;
+        if(!position)throw Error('Не удалось получить координаты цеха.');
+        const docks=(layout?.bays?.map(b=>b.position)??[position])
+            .sort((a,b)=>distance(actor(id).position,a)-distance(actor(id).position,b));
         const radius=arena().deliveryRadiusMeters-.4;
-        const within=position=>distance(position,dock)<arena().deliveryRadiusMeters-.1;
-        const incoming=angle(dock,actor(id).position);
-        for (const turn of [0,.38,-.38,.8,-.8,1.3,-1.3]) {
-            const pad=offset(dock,incoming+turn,radius);
-            if(arena().workshop.exit && distance(pad,arena().workshop.exit)<3)continue;
-            if (!within(actor(id).position) && !await ground(id,pad,within)) continue;
-            if ((await command(id,'UNLOAD')).outcome==='DONE') return;
+        const within=p=>docks.some(dock=>distance(p,dock)<arena().deliveryRadiusMeters-.1);
+        for(const dock of docks) {
+            const incoming=angle(dock,actor(id).position);
+            for (const turn of [0,.38,-.38,.8,-.8,1.3,-1.3,1.86,-1.86,2.4,-2.4,Math.PI]) {
+                const pad=offset(dock,incoming+turn,radius);
+                if(!clearOfWorkshop(pad,layout,(unitSizes[actor(id).role]??1)+.54)||exit && distance(pad,exit)<3)continue;
+                if (!within(actor(id).position) && !await ground(id,pad,within)) continue;
+                if ((await command(id,'UNLOAD')).outcome==='DONE') return;
+            }
         }
         throw Error('Не удалось разгрузиться у цеха.');
     }

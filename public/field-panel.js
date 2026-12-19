@@ -180,11 +180,12 @@ export function createFieldPanel({redraw,refresh,renderFacts,request,send,dropCa
             const exit=args.state.workshopExit;
             return !p||exit && Math.hypot(exit.x-p.x,exit.y-p.y)<=2.5;
         });
-        const keyDock=JSON.stringify([nearby,blocked]);
+        const gates=new Map((args.state.arena?.systems?.shop?.lines??[]).flatMap(l=>(l.blocking??[]).map(id=>[id,l.line])));
+        const keyDock=JSON.stringify([nearby,blocked,[...gates]]);
         if (dock.dataset.key!==keyDock) {
             dock.dataset.key=keyDock;
             dock.hidden=!nearby.length;
-            dock.replaceChildren(...nearby.map(id=>button((blocked.includes(id)?"Выход занят · ":"")+"Разобрать "+id,
+            dock.replaceChildren(...nearby.map(id=>button((gates.has(id)?"Ворота "+gates.get(id)+" · ":blocked.includes(id)?"Выход занят · ":"")+"Разобрать "+id,
                 "Вернуть детали и груз на склад",()=>dismantle(id))));
         }
         el("deploy").hidden=!(can&&shop&&!args.state.arena&&!args.state.collector&&!nearby.includes("collector"));
@@ -368,6 +369,6 @@ export function checkAssembly(state,chosen,types) {
     const mass=chosen.reduce((sum,p)=>sum+p.massKg,0);
     if(engine && mass*9.81>=Math.min(engine.maxThrustNewtons,engine.maxPowerWatts*engine.thrustNewtonsPerKilowatt/1000))
         return error(space+"Тяги двигателя не хватит для взлёта.");
-    return {ok:true,message:space+Number(mass.toFixed(2))+" кг · "+(ffa?.blocking?.length?"Можно начать. До выпуска освободите выезд.":ground && state.collector?"Разгрузите сборщика у цеха и освободите выход.":"Можно собирать."),
+    return {ok:true,message:space+Number(mass.toFixed(2))+" кг · "+(state.arena?.systems?.shop?.lines?.every(l=>l.blocking?.length||l.blocked)?"Можно начать. Освободите ворота для выпуска.":ground && state.collector?"Разгрузите сборщика у цеха и освободите выход.":"Можно собирать."),
         order:{type:ground?"ASSEMBLE_COLLECTOR":"ASSEMBLE",partIds:chosen.map(p=>p.id)}};
 }

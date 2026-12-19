@@ -103,6 +103,21 @@ test("delivery approaches the workshop without occupying the exit",()=>{
     assert.deepEqual(orderFrame(9,"collector",{type:"DISASSEMBLE"}),[32,9,"collector",19,[]]);
 });
 
+test("docking uses any built bay and avoids every gate and the entire reserved pad",()=>{
+    const bays=Array.from({length:3},(_,i)=>({line:i+1,position:{x:60,y:40+6.4*i},exit:{x:49.5,y:40+6.4*i}}));
+    const reserved={center:{x:60,y:52.8},widthMeters:16,depthMeters:33.2};
+    const arena={deliveryRadiusMeters:15,base:{position:{x:80,y:65}},
+        workshop:{position:bays[0].position,exit:bays[0].exit,layout:{bays,reserved}}};
+    const dock=(x,y)=>dockOrders({...collector,x,y},arena.workshop.position,{arena},"UNLOAD");
+    assert.equal(dock(49,56).length,1);
+    for(const [x,y] of [[11,53],[60,91],[82,31],[60,19]]){
+        const {target:p}=dock(x,y)[0];
+        assert.ok(Math.abs(p.x-60)>10.25||Math.abs(p.y-52.8)>18.85);
+        assert.ok(bays.some(b=>Math.hypot(p.x-b.position.x,p.y-b.position.y)<15));
+        assert.ok(bays.every(b=>Math.hypot(p.x-b.exit.x,p.y-b.exit.y)>3.6));
+    }
+});
+
 test("interpolation crosses the heading seam and forgets lost contacts immediately",()=>{
     const motion=new MapMotion(),scene={markers:[{...collector,heading:3}]};
     motion.update(scene,0);

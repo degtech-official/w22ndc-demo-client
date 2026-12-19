@@ -174,6 +174,17 @@ function drawFootprint(ctx, marker, view) {
         const w = shape.width*scale, h = shape.depth*scale;
         ctx.fillRect(-w/2,-h/2,w,h);
         ctx.strokeRect(-w/2,-h/2,w,h);
+        if(marker.kind==="workshop" && marker.lanes && scale>=3){
+            const sign=marker.facingX;
+            const rear=marker.storage.widthMeters*scale;
+            ctx.fillStyle="#506891";
+            ctx.fillRect(sign<0?w/2-rear:-w/2,-h/2,rear,h);
+            ctx.strokeStyle="#92bcdf";ctx.lineWidth=1.6;
+            for(let i=1;i<marker.lanes;i++){
+                const y=(i-marker.lanes/2)*6.4*scale;
+                stroke(ctx,[[sign*(rear-w/2),y],[sign*w/2,y]],false);
+            }
+        }
     }
     ctx.restore();
 }
@@ -533,15 +544,30 @@ export function drawTacticalMap(ctx, scene, view, selection, orders, inspected) 
         }
     }
     drawFog(ctx,scene,view);
-    if(scene.gate && scene.workshop && view.scale>=4) {
-        const sign=Math.sign(scene.gate.x-scene.workshop.x);
+    if(scene.reserved && scale>=1.5){
+        const r=scene.reserved;
+        const x=xAt(r.x-r.width/2),y=yAt(r.y-r.depth/2),w=r.width*scale,h=r.depth*scale;
         ctx.save();
-        ctx.translate(xAt(scene.gate.x),yAt(scene.gate.y));
-        ctx.scale(sign,1);
-        ctx.strokeStyle=scene.gateBusy?"#ffac72":"#8df1dd";
-        ctx.lineWidth=2;
-        for(const x of [-5,1]) stroke(ctx,[[x-3,-5],[x+2,0],[x-3,5]],false);
+        ctx.fillStyle="#85caff12";ctx.fillRect(x,y,w,h);
+        ctx.strokeStyle="#81b1ddaf";ctx.lineWidth=1;ctx.setLineDash([6,4]);
+        ctx.strokeRect(x,y,w,h);
         ctx.restore();
+    }
+    if(scene.workshop && scale>=3) {
+        const paths=scene.gates??(scene.gate?[{exit:scene.gate,busy:scene.gateBusy}]:[]);
+        for(const bay of paths){
+            ctx.save();
+            ctx.translate(xAt(bay.exit.x),yAt(bay.exit.y));
+            ctx.scale(Math.sign(bay.exit.x-scene.workshop.x),1);
+            ctx.strokeStyle=bay.busy?"#ffac72":"#8df1dd";ctx.lineWidth=2;
+            for(const x of [-3,2])stroke(ctx,[[x-3,-5],[x+2,0],[x-3,5]],false);
+            if(bay.gate){
+                const edge=-Math.abs(bay.gate.x-bay.exit.x)*scale;
+                ctx.lineWidth=3;
+                stroke(ctx,[[edge,-scale*2.35],[edge,scale*2.35]],false);
+            }
+            ctx.restore();
+        }
     }
     const visible = scene.markers;
     for (const marker of visible) drawFootprint(ctx,marker,view);
