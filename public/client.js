@@ -513,7 +513,7 @@ function observation(state, scenario) {
         const building=markers.find(m=>m.objectId===id || m.kind==="workshop" && m.x===center.x && m.y===center.y);
         const info={...center,kind:"workshop",width:box?.widthMeters??building?.width??12,
             depth:box?.depthMeters??building?.depth??14,heightMeters:box?.heightMeters??7,objectId:id,team,own:true,
-            lanes:hall?.bays?.length,facingX:hall?.facingX,storage:hall?.storage};
+            bays:hall?.bays,storage:hall?.storage};
         if(!building)markers.push(info);
         else Object.assign(building,info);
     }

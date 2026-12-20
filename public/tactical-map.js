@@ -174,15 +174,19 @@ function drawFootprint(ctx, marker, view) {
         const w = shape.width*scale, h = shape.depth*scale;
         ctx.fillRect(-w/2,-h/2,w,h);
         ctx.strokeRect(-w/2,-h/2,w,h);
-        if(marker.kind==="workshop" && marker.lanes && scale>=3){
-            const sign=marker.facingX;
-            const rear=marker.storage.widthMeters*scale;
+        if (marker.kind==="workshop" && marker.bays?.length && marker.storage && scale>=3) {
+            const rear=marker.storage;
+            const relative=p=>[(p.x-marker.x)*scale,(p.y-marker.y)*scale];
+            const [sx,sy]=relative(rear.center);
+            const rw=rear.widthMeters*scale,rh=rear.depthMeters*scale;
             ctx.fillStyle="#506891";
-            ctx.fillRect(sign<0?w/2-rear:-w/2,-h/2,rear,h);
+            ctx.fillRect(sx-rw/2,sy-rh/2,rw,rh);
             ctx.strokeStyle="#92bcdf";ctx.lineWidth=1.6;
-            for(let i=1;i<marker.lanes;i++){
-                const y=(i-marker.lanes/2)*6.4*scale;
-                stroke(ctx,[[sign*(rear-w/2),y],[sign*w/2,y]],false);
+            for(let i=1;i<marker.bays.length;i++){
+                const a=marker.bays[i-1].gate,b=marker.bays[i].gate;
+                const [x,y]=relative({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+                const start=a.x===b.x?[sx-Math.sign(sx)*rw/2,y]:[x,sy-Math.sign(sy)*rh/2];
+                stroke(ctx,[start,[x,y]],false);
             }
         }
     }
@@ -553,24 +557,26 @@ export function drawTacticalMap(ctx, scene, view, selection, orders, inspected) 
         ctx.strokeRect(x,y,w,h);
         ctx.restore();
     }
+    const visible = scene.markers;
+    for (const marker of visible) drawFootprint(ctx,marker,view);
     if(scene.workshop && scale>=3) {
         const paths=scene.gates??(scene.gate?[{exit:scene.gate,busy:scene.gateBusy}]:[]);
         for(const bay of paths){
             ctx.save();
             ctx.translate(xAt(bay.exit.x),yAt(bay.exit.y));
-            ctx.scale(Math.sign(bay.exit.x-scene.workshop.x),1);
+            const start=bay.gate??bay.position??scene.workshop;
+            const dx=bay.exit.x-start.x,dy=bay.exit.y-start.y;
+            ctx.rotate(Math.atan2(dy,dx));
             ctx.strokeStyle=bay.busy?"#ffac72":"#8df1dd";ctx.lineWidth=2;
             for(const x of [-3,2])stroke(ctx,[[x-3,-5],[x+2,0],[x-3,5]],false);
             if(bay.gate){
-                const edge=-Math.abs(bay.gate.x-bay.exit.x)*scale;
+                const edge=-Math.hypot(dx,dy)*scale;
                 ctx.lineWidth=3;
                 stroke(ctx,[[edge,-scale*2.35],[edge,scale*2.35]],false);
             }
             ctx.restore();
         }
     }
-    const visible = scene.markers;
-    for (const marker of visible) drawFootprint(ctx,marker,view);
     const tail = visible.filter(m=>m.kind === "wagon" && m.coupledTo === "collector");
     const collector = visible.find(m=>m.unitId === "collector" && !m.stale);
     if (collector && tail.length) {

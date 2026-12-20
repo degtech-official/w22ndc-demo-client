@@ -133,7 +133,13 @@ export function clearOfWorkshop(p,layout,margin,allowExit=false){
     if(!layout)return true;
     const r=layout.reserved;
     if(Math.abs(p.x-r.center.x)<r.widthMeters/2+margin && Math.abs(p.y-r.center.y)<r.depthMeters/2+margin)return false;
-    return allowExit || layout.bays.every(b=>distance(p,b.exit)>margin+1.6);
+    return allowExit || layout.bays.every(b=>{
+        if(!b.gate)return distance(p,b.exit)>margin+1.6;
+        // A 7 m chassis extends beyond its nominal exit while clearing the door.
+        const axis=bearing(b.gate,b.exit);
+        const along=(p.x-b.gate.x)*Math.cos(axis)+(p.y-b.gate.y)*Math.sin(axis);
+        return distance(p,point(b.gate,axis,Math.min(7.4,Math.max(0,along))))>margin+1.75;
+    });
 }
 
 export function dockOrders(actor,building,state,type) {
@@ -144,12 +150,13 @@ export function dockOrders(actor,building,state,type) {
     const nearest=bays.map(b=>b.position).sort((a,b)=>distance(a,actor)-distance(b,actor))[0];
     const range=state.arena?.deliveryRadiusMeters??(state.workshopLayout?13:6.5);
     const orders=[];
-    if(distance(actor,nearest)>range || actor.altitude>2.5) {
+    const size=actor.hull==="l"?4.2:actor.hull==="m"||actor.kind==="collector"?2.24:1;
+    const allowExit=type==="DISASSEMBLE";
+    const blocksGate=layout?.bays?.some(b=>b.gate) && !allowExit && !clearOfWorkshop(actor,layout,size);
+    if(distance(actor,nearest)>range || actor.altitude>2.5 || blocksGate) {
         let target=approach(actor,nearest,range-.35);
         if(shop) {
             const base=state.arena?.base.position??state.center?.position??state.workshop?.position;
-            const size=actor.hull==="l"?4.2:actor.hull==="m"||actor.kind==="collector"?2.24:1;
-            const allowExit=type==="DISASSEMBLE";
             const choices=bays.flatMap(b=>Array.from({length:48},(_,i)=>point(b.position,i*Math.PI/24,range-.25)))
                 .filter(p=>p.x>=size && p.y>=size && (!base||Math.max(Math.abs(p.x-base.x),Math.abs(p.y-base.y))>4+size)
                     && clearOfWorkshop(p,layout,size+.28,allowExit)

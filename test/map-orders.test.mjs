@@ -118,6 +118,29 @@ test("docking uses any built bay and avoids every gate and the entire reserved p
     }
 });
 
+test("each mirrored FFA dock keeps returns away from all five L lanes",()=>{
+    for(const sx of [-1,1])for(const sy of [-1,1]){
+        const base={x:170,y:170};
+        const bays=Array.from({length:5},(_,i)=>{
+            const x=base.x+sx*(12+6.4*i);
+            return {line:i+1,position:{x,y:base.y},gate:{x,y:base.y+8*sy},exit:{x,y:base.y+10.5*sy}};
+        });
+        const reserved={widthMeters:33.2,depthMeters:16,center:{x:base.x+sx*24.8,y:base.y}};
+        const workshop={layout:{bays,reserved},position:bays[0].position,exit:bays[0].exit};
+        const arena={deliveryRadiusMeters:15,base:{position:base},workshop};
+        for(const lane of bays){
+            const actor={...collector,...lane.exit};
+            const [move,unload]=dockOrders(actor,workshop.position,{arena},"UNLOAD");
+            assert.equal(move.type,"GO");
+            assert.equal(unload.type,"UNLOAD");
+            assert.ok(bays.some(b=>Math.hypot(move.target.x-b.position.x,move.target.y-b.position.y)<=15));
+            for (const b of bays){
+                assert.ok(Math.abs(move.target.x-b.gate.x)>4 || (move.target.y-b.gate.y)*sy<0);
+            }
+        }
+    }
+});
+
 test("interpolation crosses the heading seam and forgets lost contacts immediately",()=>{
     const motion=new MapMotion(),scene={markers:[{...collector,heading:3}]};
     motion.update(scene,0);

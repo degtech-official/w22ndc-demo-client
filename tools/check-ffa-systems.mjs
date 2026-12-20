@@ -34,14 +34,15 @@ try {
             await page.route('**/client.js',async route=>{
                 const response=await route.fetch();
                 const body=await response.text();
-                await route.fulfill({response,body:body+'\nwindow.ffaTest={state:()=>session?.latest,feed:()=>session?.waveGroups?.filter(g=>g.view.arena?.systems).length,live:()=>session?.waveAt,pad:()=>[scene.reserved?.depth,scene.gates?.length,scene.markers.find(m=>m.kind==="workshop"&&m.own)?.width],shop:()=>chooseObject(scene.markers.find(m=>m.kind==="workshop"&&m.own)),unit:id=>setMapSelection([id],false)};'});
+                await route.fulfill({response,body:body+'\nwindow.ffaTest={state:()=>session?.latest,feed:()=>session?.waveGroups?.filter(g=>g.view.arena?.systems).length,live:()=>session?.waveAt,pad:()=>[scene.reserved?.width,scene.gates?.length,scene.markers.find(m=>m.kind==="workshop"&&m.own)?.depth,scene.gates?.every(b=>b.position.x===b.exit.x&&b.gate.x===b.exit.x&&Math.abs(b.gate.y-b.exit.y)===2.5)],shop:()=>chooseObject(scene.markers.find(m=>m.kind==="workshop"&&m.own)),unit:id=>setMapSelection([id],false)};'});
             });
             await page.goto(client);
             await page.locator('#access-file').setInputFiles({name:'room.json',mimeType:'application/json',
                 buffer:Buffer.from(JSON.stringify({...owner,server}))});
             await page.waitForFunction(()=>window.ffaTest?.state()?.arena?.systems?.shop && window.ffaTest.live());
             assert.equal(await page.evaluate(()=>window.ffaTest.feed()),1);
-            assert.deepEqual(await page.evaluate(()=>window.ffaTest.pad()),[33.2,1,16]);
+            assert.deepEqual(await page.evaluate(()=>window.ffaTest.pad()),[33.2,1,16,true]);
+            await snap('map');
             await page.evaluate(()=>window.ffaTest.shop());
             await page.locator('#ffa-shop').click();
             assert.equal(await page.locator('#ffa-slot-6').count(),1);
