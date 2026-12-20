@@ -21,7 +21,7 @@ import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 public class DemoClient {
-    public static final String VERSION = "0.0.45-00";
+    public static final String VERSION = "0.0.46-00";
     private static final int DEFAULT_PORT = 18180;
     private static final int MAX_ORDER_BYTES = 8192;
     private static final String JSON = "application/json; charset=utf-8";
@@ -76,6 +76,7 @@ public class DemoClient {
             Map.entry("/field.css", asset("field.css", "text/css; charset=utf-8")),
             Map.entry("/ffa-production.js", asset("ffa-production.js", "text/javascript; charset=utf-8")),
             Map.entry("/ffa-systems.js", asset("ffa-systems.js", "text/javascript; charset=utf-8")),
+            Map.entry("/workshop-lift.js", asset("workshop-lift.js", "text/javascript; charset=utf-8")),
             Map.entry("/field-panel.js", asset("field-panel.js", "text/javascript; charset=utf-8")),
             Map.entry("/chassis.css", asset("chassis.css", "text/css; charset=utf-8")),
             Map.entry("/menu.css", asset("menu.css", "text/css; charset=utf-8")),

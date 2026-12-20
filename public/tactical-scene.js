@@ -1,3 +1,4 @@
+import {WorkshopMotion} from "./workshop-lift.js";
 const KINDS = { DRONE:"drone", CENTER:"center", WORKSHOP:"workshop", TARGET:"target", PILE:"pile", TRAILER:"wagon" };
 export function markerKey(m) {
     return m.objectId ?? (m.unitId ? "unit:"+m.unitId : m.pileId!=null ? "pile:"+m.pileId : [m.kind,m.x,m.y].join(":"));
@@ -142,7 +143,9 @@ export function mapOrders(state, receipts, selection, now) {
 // always come from the newest snapshot, including the first frame after a loss.
 export class MapMotion {
     tracks=new Map();
+    hoist=new WorkshopMotion();
     update(scene,time) {
+        this.hoist.update(scene.crane,time);
         const previous=this.tracks;
         this.tracks=new Map();
         for(const m of scene.markers) {
@@ -181,6 +184,11 @@ export class MapMotion {
             this.moving=true;
             return {...m,...this.pose(track,time),...(g?weaponFrame(g,time):{})};
         });
+        const lift=this.hoist.frame(time);
+        if (lift) {
+            this.moving||=lift.animating;
+            return {...scene,markers,lift};
+        }
         return this.moving?{...scene,markers}:scene;
     }
 }

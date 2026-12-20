@@ -1,4 +1,5 @@
 import {drawSystems} from "./ffa-systems.js";
+import {drawHoist} from "./workshop-lift.js";
 import { terrain } from "./ffa-terrain.js";
 import { triangles } from "./terrain-grid.js";
 import {markerKey} from "./tactical-scene.js";
@@ -590,5 +591,6 @@ export function drawTacticalMap(ctx, scene, view, selection, orders, inspected) 
     })
         .sort((a,b) => Number(unitMarker(a))-Number(unitMarker(b)) || Number(!!a.symbolOffsetY)-Number(!!b.symbolOffsetY));
     for (const marker of markers) drawMarker(ctx,marker,view,selection.has(marker.unitId) || markerKey(marker)===inspected);
+    drawHoist(ctx,scene.lift,view);
     drawSystems(ctx,scene,view,markers,selection);
 }

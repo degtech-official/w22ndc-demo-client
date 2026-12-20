@@ -1,4 +1,5 @@
 import {createProduction,systemRows,extraOrders,supplies,pickMagazine,commandOf,partActionAvailable} from "./ffa-production.js";
+import {workshopView} from "./workshop-lift.js";
 import {createMenu} from "./menu.js";
 import { installedParts, partKey, markerModel } from "./world-models.js";
 import { drawTacticalMap,drawOverview,portrait,legendSymbol } from "./tactical-map.js";
@@ -521,9 +522,10 @@ function observation(state, scenario) {
         const line=state.arena?.systems?.shop?.lines?.find(l=>l.line===b.line);
         return {...b,busy:line ? !!(line.blocked||line.blocking?.length) : !!gateBusy};
     });
-    if (!terrain) return {...observed,markers,coverage};
+    const crane=workshopView(state,markers,hall,shop);
+    if (!terrain) return {...observed,markers,coverage,crane};
     return {...observed,markers,coverage,walls:terrain.walls,
-        gate,workshop:shop,gateBusy,gates,
+        gate,workshop:shop,gateBusy,gates,crane,
         reserved:plot && {...plot.center,width:plot.widthMeters,depth:plot.depthMeters},
         bounds:{left:0,top:0,right:terrain.width,bottom:terrain.height},
         // Unidentified spawn sites are part of the landscape. Never persist a contact or its loot.

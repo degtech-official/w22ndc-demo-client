@@ -51,7 +51,10 @@ test("Every part and field model loads at both distances with the same envelope"
             const budget=shop?(tier==="game"?5000+7400*lanes:1200+1400*lanes):tier==="game"?16000:4800;
             assert.ok(triangles>0&&triangles<=budget,id);
             if(shop){
-                for(const node of ["Gantry","Roof","Hoist","Transfer"])assert.ok(root.getObjectByName(node),node);
+                for(const node of ["Gantry","Roof","Hoist","Transfer","Payload"])assert.ok(root.getObjectByName(node),node);
+                const belt=root.getObjectByName("Transfer"),pallet=root.getObjectByName("Payload");
+                assert.ok(Math.abs(belt.position.x-pallet.position.x)<.001,id+" transfer alignment");
+                assert.ok(pallet.position.y>belt.position.y&&pallet.parent===belt.parent,id+" lifting point");
                 const dim=new three.Box3().setFromObject(root,true).getSize(new three.Vector3());
                 assert.ok(dim.distanceTo(new three.Vector3(16,7,lanes*6.4+1.2))<.002,id);
             }

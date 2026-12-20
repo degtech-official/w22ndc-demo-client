@@ -1,4 +1,5 @@
 import {partNames,partKey} from './world-models.js';
+import {waitingForHoist} from "./workshop-lift.js";
 import {ffaRules} from './ffa-rules.js';
 
 // An explicit ID is never replaced. Missing or partial telemetry leaves the physical feed to the depot.
@@ -130,7 +131,10 @@ export function systemRows(state,marker,shop,details) {
     if(u.uses>=0)result.push(['Удары пресса',String(u.uses)]);
     if(u.socket)result.push(['Запасной CPU',u.socket+' · '+u.condition+'%']);
     if(u.raw?.m+u.raw?.e>0)result.push(['Сырьё',stat(u.raw)]);
-    if(u.task)result.push([extraOrders[u.task]??u.task,sec(u.due-data.time)]);
+    if(u.task){
+        const name=u.task==='UNLOAD'?'Разгрузка':extraOrders[u.task]??u.task;
+        result.push([name,waitingForHoist(u,data.time)?'Ждёт кран':sec(u.due-data.time)]);
+    }
     if(u.ready>data.time)result.push(['Готовность через',sec(u.ready-data.time)]);
     return result;
 }

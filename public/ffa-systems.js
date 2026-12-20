@@ -1,4 +1,5 @@
 import {walkingXS} from "./tactical-symbols.js";
+import {waitingForHoist} from "./workshop-lift.js";
 // Only data legitimately visible to the selected player is present in this function.
 const paper='#081627',muted='#a4c2d8';
 const tints={BLUE:'#59e5f4',RED:'#ff776d',GREEN:'#9cea9e',AMBER:'#ffbd65'};
@@ -47,7 +48,7 @@ function glyph(c,form,x,y,r,color,fill=paper){
     }
     c.restore();
 }
-const actions={REARM:['СМЕНА МАГАЗИНА','hands'],BOARD_SWAP:['ЗАХВАТ','cpu'],SWAP_CPU:['ЗАМЕНА','cpu'],REFIT:['МОНТАЖ','tool'],PATCH:['РЕМОНТ','tool'],PULSE:['ПОДГОТОВКА','press'],HANDOFF:['ПЕРЕДАЧА','link'],LOAD_ID:['ПОГРУЗКА','hands'],PASS_RAW:['СНАБЖЕНИЕ','link'],LOAD_RAW:['ПОГРУЗКА','hands'],SERVICE:['ЗАРЯДКА','flare']};
+const actions={UNLOAD:['РАЗГРУЗКА','hands'],UNLOAD_RAW:['СЫРЬЁ','hands'],REARM:['СМЕНА МАГАЗИНА','hands'],BOARD_SWAP:['ЗАХВАТ','cpu'],SWAP_CPU:['ЗАМЕНА','cpu'],REFIT:['МОНТАЖ','tool'],PATCH:['РЕМОНТ','tool'],PULSE:['ПОДГОТОВКА','press'],HANDOFF:['ПЕРЕДАЧА','link'],LOAD_ID:['ПОГРУЗКА','hands'],PASS_RAW:['СНАБЖЕНИЕ','link'],LOAD_RAW:['ПОГРУЗКА','hands'],SERVICE:['ЗАРЯДКА','flare']};
 function symbol(parts,air){
     const has=k=>parts?.includes(k);
     if(has('gun-precision'))return 'precision';
@@ -140,7 +141,9 @@ export function drawSystems(ctx, scene, view, markers, selection) {
         if(u?.task) {
             const target=own.get(u.target);
             if(target)line(m,target,tint);
-            arc(X,Y,r+2,tint,(now-u.began)/Math.max(1,u.due-u.began),3);
+            if(waitingForHoist(u,now)) {
+                ctx.save();ctx.setLineDash([3,5]);arc(X,Y,r+2,tint);ctx.restore();
+            } else if(Number.isFinite(u.due)) arc(X,Y,r+2,tint,(now-u.began)/Math.max(1,u.due-u.began),3);
         }
         if(u?.flareUntil>now)arc(X,Y,r+5,orange,(u.flareUntil-now)/300,3);
         if(trait && (focused || alarm || !['hands','flare'].includes(trait))) {
@@ -159,6 +162,7 @@ export function drawSystems(ctx, scene, view, markers, selection) {
         }
         if (focused && alarm) {
             const label=u.flareUntil>now?'Ловушка · '+timer(u.flareUntil-now):
+                waitingForHoist(u,now)?'ЖДЁТ КРАН':
                 u.task?(actions[u.task]?.[0]??u.task)+' · '+timer(u.due-now):'Активирован';
             caption(X,Y+r+18,label,tint);
         }

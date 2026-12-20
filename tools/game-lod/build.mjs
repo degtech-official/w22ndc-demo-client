@@ -39,7 +39,7 @@ function read(id){
     function walk(nodeIndex,parent,parentIndex=0){
         const node=doc.nodes[nodeIndex],at=add(parent,node.translation||zero);
         let moving=0;
-        if(works&&["Gantry","Hoist","Transfer","Roof"].includes(node.name)){
+        if(works&&["Gantry","Hoist","Transfer","Payload","Roof"].includes(node.name)){
             const {mesh,children,...rest}=node;
             moving=nodes.push(rest)-1;
             (nodes[parentIndex].children??=[]).push(moving);
@@ -151,7 +151,10 @@ function remesh(master,id,far,world){
         const {index,origin,mat,positions,normals}=surface;
         const indices=simplify(surface,len,far,world,id,limits);
         if(!indices.length)continue;
-        const team=mat.name==="TEAM_LIGHT",glow=mat.emissiveFactor?.some(v=>v>0);
+        // The stencil on the moving pallet uses vertex colour. Keep a
+        // separate emissive batch only for lamps on the building itself.
+        const team=mat.name==="TEAM_LIGHT";
+        const glow=nodes[index]?.name!=="Payload"&&mat.emissiveFactor?.some(v=>v>0);
         const p=mat.pbrMetallicRoughness,accent=team||glow;
         const name=accent?mat.name:id==="training-gun" && index===1 && !far?"Alloy":far?"Body":p.metallicFactor>.55?"Alloy":p.roughnessFactor>.6?"Matte":"Coating";
         if(!finishes.has(name)){
