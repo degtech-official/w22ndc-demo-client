@@ -388,7 +388,7 @@ export function planMounts(keys, frameScale = [1, 1, 1], visualScales = []) {
                 h.gear *
                     visual *
                     (key === 'motor-light' && !small ? 1.26 : key === 'motor-heavy' && small ? 0.729 : 1),
-                (h.y * 0.91) / H
+                (h.y * 0.582) / H
             ) * unit;
         const station = small ? n : Math.floor(n / 2);
         const s = small ? 1 : side(n),
@@ -398,7 +398,9 @@ export function planMounts(keys, frameScale = [1, 1, 1], visualScales = []) {
             : size === 'm'
               ? (station ? -1.25 : 1.25) * sx
               : [-2.612, 2.612, -0.508, 0.508][station] * sx;
-        const mid = Math.min(base - H * k * 0.51, Math.max(H * k * 0.51, base * 0.605));
+        // Suspend the drive from the lower frame. Its output lines up
+        // with the hub, with a clear skid gap under the motor housing.
+        const mid = base - H * k * 0.526;
         const p = make(key, 'drive-' + n, x, mid - H * k * 0.5, z, k, (s * pi) / 2);
         const ends = small ? [-1, 1] : [s];
         for (const e of ends) {
@@ -428,25 +430,30 @@ export function planMounts(keys, frameScale = [1, 1, 1], visualScales = []) {
     }
 
     function propulsor(key, n) {
-        const k = { xs: 0.395, s: 0.531, m: 1.04, l: 1.63 }[size] * gear * visual;
-        const radius = 0.389 * k * 0.5;
+        // Forward-facing intake, stern-facing nozzle. The turbine axis is
+        // horizontal in both single- and twin-engine configurations.
         const paired = jetCount > 1 || axles.length || drives.length;
-        const x = { xs: -0.015, s: -0.042, m: -0.346, l: -0.076 }[size] * sx;
-        const z = paired ? side(n) * (Math.max(port, starboard) + (1.2 + Math.floor(n / 2) * 2.26) * radius) : 0;
-        // The GLB runs from its intake at -X to the nozzle at +X.
-        // Rotate the shaft vertically, then correct for its off-centre origin.
-        const inlet = paired
-            ? Math.max(deckY(small ? 0.13 : 0.35), 0.59 * k)
-            : Math.max(deckY(size === 's' ? 0.003 : small ? 0.033 : 0.095), 0.61 * k);
-        const mid = inlet - 0.285 * k;
-        const p = make(key, 'lift-' + n, x + radius, mid, z, k, pi, -pi / 2);
-        bed(p, [x, inlet - 0.078 * k, z], radius * 2.15, radius * 2.15, 0.049 * k, 'ring');
-        const attach = paired ? [side(n)] : [-1, 1];
-        for (const s of attach) {
-            const edge = paired ? z - s * radius : s * radius;
-            const y = deckY(small ? 0.063 : 0.28),
-                anchorZ = s * hw * (size === 's' ? 0.225 : small ? 0.39 : 0.77);
-            beam(p, [x, y, anchorZ], [x, inlet - 0.096 * k, edge], radius * 0.26, 'brace');
+        const ratio = { xs: 0.465, s: 0.622, m: 1.04, l: 1.63 }[size];
+        const k = Math.min(ratio * gear * visual, (base * 0.756) / 0.389);
+        const radius = 0.389 * k * 0.5;
+        const x = { xs: -0.169, s: -0.242, m: -0.876, l: -1.73 }[size] * sx;
+        const z = paired ? side(n) * (Math.max(port, starboard) + (1.275 + Math.floor(n / 2) * 2.26) * radius) : 0;
+        const mid = paired ? deckY(small ? 0.022 : 0.084) : base - radius - 0.018 * gear;
+        const p = make(key, 'thrust-' + n, x, mid - radius, z, k, pi);
+        // Keep the inlet, moving fan and exhaust duct free. Two yokes are
+        // secured independently to the structural side rails.
+        const bolts = paired ? [side(n)] : [-1, 1];
+        for (const sign of bolts) {
+            for (const u of [-0.102, 0.092]) {
+                const px = x + u * k;
+                const y = deckY(small ? 0.052 : 0.276);
+                const foot = sign * hw * (size === 's' ? 0.24 : small ? 0.41 : 0.769);
+                const neck = z + sign * radius * (paired ? -0.79 : 0.618);
+                const shoulder = mid + radius * (paired ? 0.064 : 0.562);
+                const stud = 0.225 * radius;
+                beam(p, [px, y, foot], [px, shoulder, neck], stud, 'brace');
+                beam(p, [px, shoulder, neck], [px, shoulder, neck + sign * stud * (paired ? -1.32 : 1.32)], stud * 1.37, 'axle');
+            }
         }
         return p;
     }
@@ -620,13 +627,14 @@ export function planMounts(keys, frameScale = [1, 1, 1], visualScales = []) {
         const sizeK = { xs: 0.282, s: 0.418, m: 0.864, l: 1 }[size] * gear;
         const em = key === 'press',
             k = em ? 0.434 * gear : sizeK;
-        const x = em ? -0.077 * sx : { xs: -0.185, s: -0.324, m: -0.863, l: 1.793 }[size] * sx;
+        const x = em ? -0.077 * sx : (jetCount === 1 && small ? (size === 'xs' ? 0.15 : 0.223)
+            : { xs: -0.185, s: -0.324, m: -0.863, l: 1.793 }[size]) * sx;
         const w = envelopes[key][0] * k;
         const z = n === 0 ? 0 : side(n - 1) * Math.ceil(n / 2) * w * 1.14;
         if (Math.abs(z) + w / 2 > hw) return;
         const y = base - (em ? 0.088 : 0.031) * gear;
         const p = make(key, em ? 'striker' : 'release-' + n, x, y, z, k, pi, 0, pi);
-        const roof = deckY(em ? 0.456 : 0.21 * h.h);
+        const roof = deckY(em ? 0.456 : jetCount === 1 && small ? 0.55 * h.h : 0.21 * h.h);
         if (em) {
             span(p, x, roof, 0.42 * gear);
             for (const s of [-1, 1]) {

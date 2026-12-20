@@ -45,6 +45,11 @@ test('Standard equipment uses dedicated seats and clears its neighbours and the 
             assert.ok(b.min[1]>=-1e-6,p.key);
             for(const q of plan.slice(1,i))assert.ok(apart(b,mountBounds(q)),q.key+' / '+p.key);
             if(p.slot.startsWith('running-'))close(b.min[1],0);
+            if(p.key.startsWith('motor-')){
+                const hull=plan.find(q=>q.slot==='frame');
+                assert.ok(b.min[1]>=mountBounds(hull).min[1]*.40,'drive clears the ground');
+                assert.ok(b.max[1]<=mountBounds(hull).min[1],'drive stays below the frame');
+            }
             if(p.slot.startsWith('shoulder-')){
                 const pivot=mountPoint(p,[-1.26255,0,0]);
                 const flange=p.fix.find(([type])=>type==='disc')[1];
@@ -52,8 +57,8 @@ test('Standard equipment uses dedicated seats and clears its neighbours and the 
             }
             if(p.key==='jet'){
                 const inlet=mountPoint(p,[-.285,.1945,0]),exhaust=mountPoint(p,[.285,.1945,0]);
-                close(inlet[0],exhaust[0]);close(inlet[2],exhaust[2]);
-                assert.ok(inlet[1]>exhaust[1]&&exhaust[1]>0);
+                close(inlet[1],exhaust[1]);close(inlet[2],exhaust[2]);
+                assert.ok(inlet[0]>exhaust[0]&&exhaust[1]>0,'intake ahead of horizontal nozzle');
             }
             if(p.key==='drop'||p.key==='press'){
                 assert.ok(mountPoint(p,[0,envelopes[p.key][1],0])[1]<p.at[1]);
@@ -105,12 +110,26 @@ test('Hardware forms one valid indexed batch at each distance and contains no em
 });
 
 test('Workshop dimensions agree at both detail levels. Desktop and Android serve the mounting code',async()=>{
-    for(const suffix of ['','-far']){
-        const raw=await readFile(new URL('../public/models/world/workshop'+suffix+'.glb',import.meta.url));
+    for(const lines of [1,2,3,4,5])for(const suffix of ['','-far']){
+        const id=markerModel({kind:'workshop',lanes:lines,width:16,depth:7.6+6.4*(lines-1),heightMeters:7});
+        assert.equal(id,lines===1?'workshop':'workshop-'+lines);
+        const raw=await readFile(new URL('../public/models/world/'+id+suffix+'.glb',import.meta.url));
         const doc=JSON.parse(raw.toString('utf8',20,20+raw.readUInt32LE(12)));
-        for(const [i,span] of [12,7,14].entries()){
-            const a=doc.meshes.flatMap(m=>m.primitives).map(p=>doc.accessors[p.attributes.POSITION]);
-            close(Math.max(...a.map(v=>v.max[i]))-Math.min(...a.map(v=>v.min[i])),span);
+        const bounds=[[],[],[]];
+        // Extents are local to the node. In particular the hoist sits on the gantry.
+        function include(index,offset=[0,0,0]){
+            const node=doc.nodes[index];
+            assert.ok(!node.matrix&&!node.rotation&&!node.scale);
+            const origin=offset.map((v,i)=>v+(node.translation?.[i]??0));
+            for(const p of doc.meshes[node.mesh]?.primitives??[]){
+                const acc=doc.accessors[p.attributes.POSITION];
+                for(const [i,axis] of bounds.entries())axis.push(acc.min[i]+origin[i],acc.max[i]+origin[i]);
+            }
+            for(const child of node.children??[])include(child,origin);
+        }
+        for(const root of doc.scenes[doc.scene??0].nodes)include(root);
+        for(const [i,span] of [16,7,7.6+6.4*(lines-1)].entries()){
+            close(Math.max(...bounds[i])-Math.min(...bounds[i]),span);
         }
     }
     for(const path of ['DemoClient.java','android/src/dev/w22ndc/client/MainActivity.java']){
