@@ -5,7 +5,7 @@ import { drawTacticalMap,drawOverview,portrait,legendSymbol } from "./tactical-m
 import { MAP_SYMBOLS, TEAM_COLORS, footprintScreenBounds, unitMarker, unitSymbol, walkingXS, separateContacts } from "./tactical-symbols.js";
 import { MapMotion,mapOrders,weaponPose,runningOrders, withObservedObjects,markerKey,inSight,locatorCoverage } from "./tactical-scene.js";
 import {createFieldPanel} from "./field-panel.js";
-import { partLoadout,selectionFacts } from "./selection-hud.js";
+import { ammunition,partLoadout,selectionFacts } from "./selection-hud.js";
 import { ffaRules } from "./ffa-rules.js";
 import { afterQueue, dockOrders, plannedGrip, objectActions, onlyMove, OrderDispatcher, putBeside, routeApproach } from "./map-actions.js";
 import { android, requestOnAndroid } from "./android-transport.js";
@@ -1132,7 +1132,7 @@ function renderCompetitiveHud(state) {
     pvpSide.textContent = TEAM_NAME[state.competitive.team];
     pvpSide.dataset.team = state.competitive.team;
     pvpClock.textContent = seconds == null ? "Время —" : Math.floor(seconds/60) + ":" + String(seconds%60).padStart(2,"0");
-    pvpAmmo.textContent = session.scenario===FFA && scout?.rounds==null ? "Центр "+(state.arena?.baseHealth ?? "—") : scout?.rounds==null?"Локатор недоступен":"Боезапас "+scout.rounds;
+    pvpAmmo.textContent = session.scenario===FFA && scout?.rounds==null ? "Центр "+(state.arena?.baseHealth ?? "—") : scout?.rounds==null?"Локатор недоступен":"Боезапас "+ammunition(scout,undefined,session.scenario);
     const load = collector?.heldPart?.type === "ARTIFACT";
     const unload = collector && hasArtifact(collector) && inDepot(collector.position,state.arena);
     pvpCargo.hidden = session.scenario===FFA || session.observe || !(load || unload);
@@ -2432,7 +2432,7 @@ function renderSelectionHud() {
             return tile;
         }));
     }
-    const rows=single ? selectionFacts(single,actor,state,ownBase) : [];
+    const rows=single ? selectionFacts(single,actor,state,ownBase,session.scenario) : [];
     const detector=single?.unitId && session.wire?.observations.find(v=>v.locator.id===single.unitId)?.locator;
     if (Number.isFinite(detector?.sightRadiusMeters)) rows.push(["Обзор",detector.sightRadiusMeters.toFixed(1)+" м"]);
     const shop=!!(ownBase && single.kind==="workshop" && (state.arena?.workshop || state.workshop));

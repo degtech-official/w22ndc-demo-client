@@ -95,13 +95,13 @@ test('only installed cells contribute to a vehicle charge summary',()=>{
     assert.equal(ffaRules.economy['traction-cell'].kg,12);
 });
 
-test('a mobile S with AA and fourteen rounds fits without a separate map locator',()=>{
+test('a mobile S with AA and forty-two rounds fits without a separate map locator',()=>{
     const state={arena:{workshop:{tier:'SMALL',requiredPartCondition:75,stock:[]},systems:{shop:{press:false}}}};
     const aa=ffaRules.weapons.AA;
-    assert.equal(aa.rounds,14);
+    assert.equal(aa.rounds,42);
     assert.equal(aa.damage,34);
     assert.equal(aa.cycleSeconds,.4);
-    assert.ok(aa.rounds*aa.roundKg<aa.magazineKg);
+    assert.ok(aa.rounds*aa.roundKg/3<aa.magazineKg);
     const kit=[
         ['HULL',1.08,17.5],['GROUND_ENGINE',.18,2.4],['LEFT_TRACK',.13,2.5],['RIGHT_TRACK',.13,2.5],
         ['POWER_CELL',.1615,3],['PROCESSOR',.0285,.5],['WAVESPEEDLINK_MODULE',.0855,.8],

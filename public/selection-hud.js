@@ -1,4 +1,44 @@
 import {partKey,partNames} from "./world-models.js";
+import {ffaRules} from "./ffa-rules.js";
+
+const capacities = new Map([
+    ["ammo-light",ffaRules.weapons.LIGHT.rounds],
+    ["ammo-medium",ffaRules.weapons.MEDIUM.rounds],
+    ["ammo-ap",ffaRules.impact.apRounds],
+    ["ammo-heavy",ffaRules.weapons.HEAVY.rounds],
+    ["ammo-aa",ffaRules.weapons.AA.rounds],
+    ["ammo-art",ffaRules.weapons.ART.rounds],
+    ["ammo-training",12]
+]);
+
+// Only append a capacity for an identified magazine. Unknown rounds must
+// stay unknown even when a unit's silhouette reveals its equipment.
+export function ammunition(actor,parts,scenario) {
+    const remaining = actor?.rounds ?? actor?.weapon?.rounds;
+    if (remaining == null) return null;
+    const installed = actor?.model?.parts ?? parts;
+    const magazine = installed?.find?.(key => capacities.has(key));
+    const max = scenario === "artifact-hunt" ? 18 : scenario === "training-range" ? 12 : capacities.get(magazine);
+    return max && remaining <= max ? remaining+" / "+max : String(remaining);
+}
+
+const siege = new Map([
+    ["gun-light",ffaRules.impact.lightOnCenter],
+    ["gun-medium",ffaRules.impact.mediumOnCenter],
+    ["gun-precision",ffaRules.impact.precisionOnCenter],
+    ["gun-heavy",ffaRules.impact.heavyOnCenter],
+    ["art",ffaRules.impact.artOnCenter]
+]);
+
+function centerPower(parts) {
+    const gun=parts.find(p=>siege.has(p.key));
+    if(!Number.isFinite(gun?.condition))return null;
+    const magazine=parts.find(p=>capacities.has(p.key));
+    if(!magazine)return null;
+    const power=magazine.key==="ammo-ap" ? ffaRules.impact.apDamage : siege.get(gun.key);
+    if(gun.condition<=0)return 0;
+    return Math.max(1,Math.round(power*gun.condition/100));
+}
 
 // Paths share a 24 px grid so duplicate parts and small condition readings stay legible.
 const equipment = {
@@ -77,7 +117,7 @@ export function renderEquipment(container, parts, identity) {
     }
 }
 
-export function selectionFacts(marker,actor,state,ownBase) {
+export function selectionFacts(marker,actor,state,ownBase,scenario) {
     const rows = [];
     const add = (label,value) => {if (value != null) rows.push([label,String(value)]);};
     const metric = (label,value,suffix) => {if (Number.isFinite(value)) add(label,Number(value.toFixed(1))+" "+suffix);};
@@ -92,7 +132,9 @@ export function selectionFacts(marker,actor,state,ownBase) {
     const hp = ownBase && marker.kind==="center" ? state.arena?.baseHealth : actor?.health;
     const max = ownBase && marker.kind==="center" ? state.arena?.baseMaxHealth : actor?.maxHealth;
     if (hp != null) add("Прочность",max == null ? hp : hp+" / "+max);
-    add("Боезапас",actor?.rounds ?? actor?.weapon?.rounds);
+    add("Боезапас",ammunition(actor,marker.parts,scenario));
+    if (scenario==="ffa" && actor?.rounds!=null)
+        add("По центру до",centerPower(partLoadout(marker,actor)));
     metric("Масса",actor?.massKg ?? actor?.systems?.massKg,"кг");
     const systems=actor?.systems, cells=systems?.batteries;
     const charge=systems?.chargeWh ?? cells?.reduce((sum,c)=>sum+c.chargeWh,0);
@@ -141,6 +183,7 @@ export function selectionFacts(marker,actor,state,ownBase) {
 export function partFacts({key,part:p,condition},systems) {
     const rows=[["Состояние",condition==null?"Нет данных":condition+"%"]];
     if(p?.id) rows.push(["ID",p.id]);
+    if(capacities.has(key))rows.push(["Полный магазин",String(capacities.get(key))]);
     const value=(label,n,unit)=>{if(Number.isFinite(n))rows.push([label,Number(n.toFixed(3))+" "+unit]);};
     const battery=systems?.batteries?.find(b=>b.partId===p?.id);
     if (systems?.interruptedPartIds?.includes(p?.id)) rows.push(["Питание","Прервано"]);
