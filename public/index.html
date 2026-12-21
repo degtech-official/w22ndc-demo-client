@@ -23,7 +23,7 @@
     <header class="page-header">
         <button class="project" type="button" aria-label="Сайт W22NDC" aria-haspopup="dialog"><img src="/chassis-mark.png" width="36" height="36" alt="">W22NDC</button>
         <nav id="battle-nav" aria-label="Игра" hidden>
-            <button type="button" class="glass icon-button" id="open-room" title="Комната" aria-label="Комната" aria-haspopup="dialog"><svg class="glyph" aria-hidden="true"><use href="#ic-people"/></svg></button>
+            <button type="button" class="glass icon-button" id="open-room" title="Комната" aria-label="Комната" aria-haspopup="dialog"><svg class="glyph" aria-hidden="true"><use href="#ic-people"/></svg><span id="crew-badge" hidden></span></button>
             <button type="button" class="glass icon-button" id="open-help" title="Цель и управление" aria-label="Цель и управление" aria-haspopup="dialog">?</button>
         </nav>
         <div class="page-actions">
@@ -200,10 +200,10 @@
                 <strong id="room-title"></strong><button type="button" class="glass icon-button" id="rename" aria-label="Изменить название" title="Изменить название"><svg class="glyph" aria-hidden="true"><use href="#ic-edit"/></svg></button>
                 <div class="glass code-strip"><button type="button" id="key-purpose" aria-haspopup="dialog">Ключ комнаты</button><output id="public-key"></output><button type="button" class="glass icon-button" id="copy-key" aria-label="Скопировать ключ комнаты" title="Скопировать ключ комнаты"><svg class="glyph" aria-hidden="true"><use href="#ic-copy"/></svg></button><button type="button" class="glass icon-button" id="show-key" aria-label="Открыть приглашение в комнату" title="Показать QR-код комнаты"><svg class="glyph" aria-hidden="true"><use href="#ic-qr"/></svg></button></div>
             </div>
-            <details id="crew-panel" open><summary>Игроки <span id="crew-count"></span></summary>
+            <details id="crew-panel" open><summary>Стороны <span id="crew-count"></span></summary>
                 <div class="crew-layout">
                     <div class="glass crew-card">
-                        <table class="crew-table"><thead><tr><th>№</th><th>Игрок</th><th>Статус</th><th></th></tr></thead><tbody id="crew-rows"></tbody></table>
+                        <table class="crew-table"><thead><tr><th>№</th><th>Командующие</th><th>Статус</th><th></th></tr></thead><tbody id="crew-rows"></tbody></table>
                         <div class="command-row">
                             <button type="button" id="reveal-key" aria-controls="invite-picker" aria-expanded="false">Подключение</button>
 
@@ -215,6 +215,7 @@
                     </figure>
                 </div>
             </details>
+            <div id="crew-notice" class="crew-notice" role="status" hidden></div>
             <p id="room-action-status" class="notice" role="status" hidden></p>
             <div class="room-actions">
                 <button id="ready" type="button" hidden><svg class="glyph" aria-hidden="true"><use href="#ic-check"/></svg><span>Готов</span></button>

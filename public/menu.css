@@ -537,3 +537,21 @@ button.room-grid[aria-pressed=true] {background:var(--focus-wash)}
 @keyframes emphasize {0% {scale:.92} 44% {scale:1.07} 74% {scale:.985} 100% {scale:1}}
 @keyframes confirm-choice {from {opacity:.3;scale:.66;rotate:-12deg} 58% {scale:1.16;rotate:4deg}}
 @keyframes mark-position {from {scale:1;opacity:1} to {scale:2;opacity:0}}
+
+#open-room { position:relative }
+#crew-badge {
+    position:absolute; inset:-5px -5px auto auto; min-width:17px; padding:2px 4px;
+    background:var(--ink); color:var(--base); font:bold 11px/1.1 var(--mono);
+    border-radius:12px; box-shadow:0 1px 5px #0f141747; pointer-events:none;
+}
+#crew-badge[data-alert=true] { background:#ffbe4c; color:#281805 }
+.crew-notice { font-size:.88rem; font-weight:600; overflow-wrap:anywhere; padding:6px 12px;
+    border-radius:10px; background:#e3982424; border-inline-start:3px solid #d88a0f }
+.crew-table td:nth-child(2)>span { flex-wrap:wrap; row-gap:1px }
+.crew-table td:nth-child(2)>span+span { margin-top:5px }
+.crew-table .away { font-variant-numeric:tabular-nums; color:var(--error) }
+@media (max-width:740px) {
+    .room-actions:has(#resign-match:not([hidden])) {flex-wrap:wrap}
+    #resign-match {min-height:42px;font-size:.81rem;padding:6px 10px}
+    .crew-table td:nth-child(2)>span {gap:3px}
+}

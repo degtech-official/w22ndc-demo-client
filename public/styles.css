@@ -846,7 +846,7 @@ pre { overflow: auto; max-height: 260px; margin: 8px 0 0; font: .75rem/1.45 var(
     [data-view=game] .project { font-size:0; gap:0; }
 }
 
-.android-client :is(#resign-match,#pvp-cargo,#pvp-ammo,
+.android-client :is(#pvp-cargo,#pvp-ammo,
     #mission-goal,.command-console,.roster-line,#map-object-actions,
     #play-controls,.map-key,.campaign-card) { display:none; }
 .android-client #connection { grid-template-columns:minmax(0,1fr); }

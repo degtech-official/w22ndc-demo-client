@@ -934,7 +934,7 @@ function newMatchStats() {
 }
 
 const TEAM_NAME = {BLUE:"Синие", RED:"Красные",GREEN:"Зелёные",AMBER:"Янтарные"};
-const END_REASON = {CENTERS_DESTROYED:"Уничтожены главные центры остальных сторон.",ROOM_CLOSED:"Создатель закрыл комнату.",DELIVERED:"Артефакт доставлен на базу.", OPPONENT_RESIGNED:"Одна из сторон сдалась.",
+const END_REASON = {CONNECTION_LOST:"Ни один командующий стороны не вернулся за 60 секунд.",CENTERS_DESTROYED:"Уничтожены главные центры остальных сторон.",ROOM_CLOSED:"Создатель закрыл комнату.",DELIVERED:"Артефакт доставлен на базу.", OPPONENT_RESIGNED:"Одна из сторон сдалась.",
     TIME_LIMIT:"Истекло время матча.", COLLECTORS_DISABLED:"Сборщики обеих сторон обездвижены."};
 
 function renderMatchResult(current, state) {
@@ -1170,9 +1170,6 @@ function updateCompetitiveControls(state) {
     recoveryControls.hidden = true;
     unit.disabled = !control;
     newMissionButton.disabled = !!creation;
-    resignMatch.hidden = !state || session.observe || !["WAITING","RUNNING"].includes(state.phase);
-    resignMatch.textContent = state?.phase === "WAITING" ? "Закрыть комнату" : "Сдаться";
-    resignMatch.disabled = !!session.sending;
     if (!state) return;
     missionGoal.textContent = competitiveGoal(state,collector);
     commandRow.hidden = true;
@@ -1220,9 +1217,6 @@ function updateFfaControls(state) {
     startControl.disabled=!allowed||!!current.speedlinkOpening;
     startObserve.disabled=!allowed||!!current.speedlinkOpening;
     closeLink.disabled=!current.speedlink;
-    resignMatch.hidden=!active;
-    resignMatch.textContent="Сдаться";
-    resignMatch.disabled=!!current.sending;
     if (state?.phase==="WAITING") updateFfaLobby(current,state);
     missionGoal.textContent=state?.phase==="ELIMINATED"?"Ваш центр уничтожен. Остальные стороны продолжают матч."
         :running?"Уничтожьте главные центры соперников. Отвезите детали к цеху и освободите выезд перед сборкой.":"";
@@ -1252,6 +1246,7 @@ function failMessage(code, reason) {
     if (reason === "NO_LINK") return "Дрон вне зоны связи";
     if (reason === "MISSION_ENDED") return "Миссия уже завершена";
     if (reason === "UNIT_BUSY") return "Юнит выполняет другой приказ";
+    if (reason === "COMMAND_CONFLICT") return "В этот же тик союзник отдал несовместимый приказ";
     if (reason === "ORDER_QUEUE_FULL" || reason === "INBOX_FULL") return "Очередь приказов заполнена";
     if (reason === "INVALID_ORDER") return "Сервер отклонил параметры приказа";
     if (code === 401) return "Токен игрока отклонён";
@@ -1385,8 +1380,9 @@ async function poll(current) {
         if (session !== current) return;
         if (!state) return;
         status(state.phase === "RUNNING" ? "Подключено" : state.phase==="WAITING"?"Ожидание игроков":state.competitive ? competitiveStatus(state) : "Миссия завершена", "live");
-        if (state.phase !== "WAITING" && (!current.slotsPhase || crewPanel.open || mcpPanel.open && !mcpPanel.hidden && mcpPanel.closest("dialog").open) && Date.now() >= (current.nextRoster ?? 0)) {
-            current.nextRoster=Date.now()+2500;
+        if (state.phase !== "WAITING" && (state.competitive || !current.slotsPhase || crewPanel.open ||
+            mcpPanel.open && !mcpPanel.hidden && mcpPanel.closest("dialog").open) && Date.now() >= (current.nextRoster ?? 0)) {
+            current.nextRoster=Date.now()+(current.crew?.commanders.length>1?1000:2500);
             void refreshRoomSlots(current);
         }
         if (state.phase === "WAITING") {
@@ -1450,7 +1446,7 @@ async function refreshLocatorView(current) {
     }
     if (current.scenario !== scenario) {
         // Never offer last mission's readiness while fetching the new roster.
-        current.slotsPhase=current.roster=current.lobby=current.roomPreview=current.slots=null;
+        current.slotsPhase=current.roster=current.crew=current.lobby=current.roomPreview=current.slots=null;
         current.legacySensors = false;
         resetMapInput();
         releaseSpeedlink(current);
@@ -1938,13 +1934,56 @@ handoffSlot.addEventListener("click", async () => {
     }
 });
 
+function teamActions(current) {
+    const ready=competitive(current.scenario) && current.latest?.phase==="RUNNING";
+    const party=ready ? current.crew : null;
+    const people=party?.commanders ?? [];
+    const away=people.filter(p=>p.reconnectSeconds>0);
+    const mine=people.find(p=>p.self);
+    const lines=[];
+    if(party?.votes) lines.push("Сдача · "+party.votes+" из "+party.required+" · "+party.voteSeconds+" с");
+    if(away.length) lines.push("Ждём возврата · "+away.map(c=>c.name+" ("+c.reconnectSeconds+" с)").join(", "));
+    const notice=document.querySelector("#crew-notice");
+    const badge=document.querySelector("#crew-badge"), open=badge.parentElement;
+    const message=lines.join(" · ");
+    notice.hidden=!message;
+    if(notice.textContent!==message)notice.textContent=message;
+    badge.hidden=!message && people.length<2;
+    badge.dataset.alert=String(!!message);
+    const mark=message?"!":String(people.length);
+    if(badge.textContent!==mark)badge.textContent=mark;
+    open.title=message || (people.length>1 ? "Командующих · "+people.length : "Комната");
+    open.setAttribute("aria-label",badge.hidden?"Комната":"Комната · "+open.title);
+    const closing=current.latest?.phase==="WAITING" && !current.lobby && menu.host(current);
+    resignMatch.hidden=current.observe || !competitive(current.scenario) || (!closing && !ready);
+    resignMatch.disabled=!!current.voting || !!current.sending || !!current.leaving;
+    const label=closing?"Закрыть комнату":mine?.agrees?"Отозвать голос"
+        :people.length>1 ? (party.votes?"Поддержать сдачу":"Предложить сдаться") : "Сдаться";
+    if(resignMatch.textContent!==label)resignMatch.textContent=label;
+}
+
 resignMatch.addEventListener("click",async () => {
-    const current = session;
-    if (!competitive(current?.scenario) || !confirm(current.latest?.phase === "WAITING" ? "Закрыть комнату?" : "Сдаться и завершить матч?")) return;
+    const current=session;
+    if(!competitive(current?.scenario) || current.observe || current.voting || current.leaving)return;
+    const waiting=current.latest?.phase==="WAITING";
+    const withdraw=current.crew?.commanders.some(p=>p.self && p.agrees);
+    const question=waiting?"Закрыть комнату?":current.crew?.required>1
+        ? "Голосовать за сдачу стороны? Для поражения нужны голоса всех командующих."
+        : "Сдаться и завершить матч для вашей стороны?";
+    if(!withdraw && !confirm(question))return;
+    current.voting=true;
+    teamActions(current);
     try {
-        await gameRequest("/resign",current,"DELETE");
-        await refreshLocatorView(current);
-    } catch (error) { if (session === current) feedback(error.message,"error"); }
+        if(waiting)await gameRequest("/resign",current,"DELETE");
+        else await gameRequest("/surrender",current,"POST",{agree:!withdraw});
+        if(session!==current)return;
+        await refreshRoomSlots(current,true);
+        if(session===current)await refreshLocatorView(current);
+    } catch (error) { if(session===current)reportRoomAction(error.message); }
+    finally {
+        current.voting=false;
+        if(session===current)teamActions(current);
+    }
 });
 nextMissionButton.addEventListener("click", async () => {
     const current = session;
@@ -1985,8 +2024,8 @@ disconnectButton.addEventListener("click", async () => {
         const shared=(current.roster ?? []).filter(p=>p.side===side).length>1;
         document.querySelector("#leave-description").textContent = !current.latest
             ? "Связь с комнатой восстанавливается. При выходе можно потерять место в начавшейся игре."
-            : shared ? "Другие управляющие вашей стороны останутся в игре." : competitive(current.scenario)
-            ? "Ваша сторона выбывает из матча." : "Учебная комната закроется.";
+            : shared ? "Другие командующие вашей стороны останутся в игре. Если они потеряли связь, у них есть 60 секунд на возврат."
+            : competitive(current.scenario) ? "Вы последний командующий. Ваша сторона выбывает из матча." : "Учебная комната закроется.";
         leaveDialog.returnValue = "";
         const confirmed = await new Promise(resolve => {
             leaveDialog.addEventListener("close", () => resolve(leaveDialog.returnValue === "leave"), {once:true});
@@ -2298,7 +2337,8 @@ function loadInspections(markers) {
 }
 const ACTION_LABELS={...extraOrders,GO:"Движение",TURN:"Разворот",FACE_PILE:"Повернуться к куче",INSPECT:"Сканировать кучу",
     TAKE:"Взять деталь",PUT_CARGO:"В кузов",PUT_GROUND:"На землю",BESIDE:"Положить рядом",HITCH:"Прицепить",DETACH:"Снять последнюю",DETACH_TRAIN:"Отцепить сцепку",UNLOAD:"Разгрузить",
-    DROP_CARGO:"Выложить из кузова",DISASSEMBLE:"Разобрать",FIRE:"Атака",REARM:"Сменить магазин",REPAIR:"Восстановить"};
+    DROP_CARGO:"Выложить из кузова",DISASSEMBLE:"Разобрать",FIRE:"Атака",REARM:"Сменить магазин",REPAIR:"Восстановить",QUEUE_EDIT:"Очередь",CANCEL:"Отмена",
+    CANCEL_BUILD:"Отмена сборки",ASSEMBLE:"Сборка",EXTEND:"Расширение",RECYCLE:"Переработка",FABRICATE:"Производство",FLARE:"Вспышка"};
 const targetActions=new Set(["FACE_PILE","INSPECT","TAKE","REPAIR","FIRE","PATCH","SWAP_CPU","BOARD_SWAP","TOUCH","SALVO"]);
 function selectedActor(marker) {
     const id=droneId(marker),info=inspectedUnits.get(id);
@@ -2439,6 +2479,13 @@ function renderSelectionHud() {
     const detector=single?.unitId && session.wire?.observations.find(v=>v.locator.id===single.unitId)?.locator;
     if (Number.isFinite(detector?.sightRadiusMeters)) rows.push(["Обзор",detector.sightRadiusMeters.toFixed(1)+" м"]);
     const shop=!!(ownBase && single.kind==="workshop" && (state.arena?.workshop || state.workshop));
+    if (session.crew?.orders.length && (shop || single?.unitId)) {
+        const last=session.crew.orders.find(o=>o.unitId===(shop?"workshop":single.unitId));
+        const team=session.crew.commanders;
+        if(last && (team.length>1 || !team.some(c=>c.id===last.commanderId && c.self))) {
+            rows.push(["Приказ",last.name+" · "+(ACTION_LABELS[last.action] ?? last.action)]);
+        }
+    }
     const can = mapOrdersAvailable();
     rows.push(...systemRows(state,single,shop,single?.unitId&&session.sensorDetails?.get(single.unitId)));
     shopControls.hidden=!(can && shop && state.arena?.systems);
@@ -2948,9 +2995,10 @@ async function refreshRoomSlots(current, afterChange = false) {
     const load = current.loadingSlots = Symbol();
     const phase = current.latest.phase, scenario=current.scenario;
     try {
-        const {slots,owner,preview,players,invitations,lobby} = await gameRequest("/slots", current);
+        const {slots,owner,preview,players,invitations,lobby,crew} = await gameRequest("/slots", current);
         if (session !== current || current.scenario!==scenario || current.loadingSlots!==load) return;
         current.lobby=lobby;
+        current.crew=crew ?? null;
         remember(current);
         current.slots = slots;
         current.roster=players ?? [];
@@ -2998,8 +3046,9 @@ function updateRoomTools() {
         crewPanel.dataset.phase=phase;
     }
     const missionLabel=missionOptions.find(o=>o.value===current.scenario)?.label ?? current.scenario;
-    document.querySelector("#room-mode").textContent=missionLabel+" · "+(phase==="WAITING"?"ожидание игроков":current.observe || android?"наблюдение":"управление");
+    document.querySelector("#room-mode").textContent=missionLabel+" · "+(phase==="WAITING"?"ожидание игроков":current.observe?"наблюдатель":competitive(current.scenario)?"командующий":android?"наблюдение":"управление");
     menu.stage(current);
+    teamActions(current);
 }
 crewPanel.addEventListener("toggle",()=>{ if (crewPanel.open && session) void refreshRoomSlots(session); });
 

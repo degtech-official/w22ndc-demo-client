@@ -21,7 +21,7 @@ import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 public class DemoClient {
-    public static final String VERSION = "0.0.47-00";
+    public static final String VERSION = "0.0.48-00";
     private static final int DEFAULT_PORT = 18180;
     private static final int MAX_ORDER_BYTES = 8192;
     private static final String JSON = "application/json; charset=utf-8";
@@ -39,7 +39,7 @@ public class DemoClient {
 
     private enum Operation {
         FIELD("GET"), QUEUE("GET, POST"), STATE("GET"), SLOTS("GET"), MAPS("GET"), SETUP("POST"), ALL_SENSORS("GET"), LOCATORS("GET"), LOCATOR_VIEW("GET"), RESULT("GET"), CREATE("POST"), JOIN("POST"), JOIN_CODE("POST"), HANDOFF("POST"), START("POST"), ADVANCE("POST"), ROOMS("GET"), TEAM("POST"), LEAVE("DELETE"),
-        ORDERS("POST, DELETE"), SCAN("POST"), INSPECT("POST"), WORKSHOP("POST"), CANCEL_WORKSHOP("DELETE"), RESIGN("DELETE"),
+        ORDERS("POST, DELETE"), SCAN("POST"), INSPECT("POST"), WORKSHOP("POST"), CANCEL_WORKSHOP("DELETE"), RESIGN("DELETE"), SURRENDER("POST"),
         VERSION_INFO("GET");
 
         private final String methods;
@@ -161,6 +161,7 @@ public class DemoClient {
                 case "/advance" -> Operation.ADVANCE;
                 case "/public-rooms" -> Operation.ROOMS;
                 case "/resign" -> Operation.RESIGN;
+                case "/surrender" -> Operation.SURRENDER;
                 case "/workshop-actions" -> Operation.WORKSHOP;
                 case "/server-version" -> Operation.VERSION_INFO;
                 default -> unitAddress ? switch (unitPath.group(1)) {
@@ -247,7 +248,7 @@ public class DemoClient {
             body = settings.length==0
                 ? HttpRequest.BodyPublishers.ofString(json) : HttpRequest.BodyPublishers.ofByteArray(settings);
             request.header("Content-Type", JSON);
-        } else if (operation == Operation.JOIN || operation == Operation.JOIN_CODE || operation == Operation.SETUP || operation == Operation.ADVANCE || operation == Operation.TEAM
+        } else if (operation == Operation.JOIN || operation == Operation.JOIN_CODE || operation == Operation.SETUP || operation == Operation.SURRENDER || operation == Operation.ADVANCE || operation == Operation.TEAM
                 || operation == Operation.WORKSHOP || operation == Operation.INSPECT
                 || (operation == Operation.ORDERS || operation == Operation.QUEUE) && method.equals("POST")) {
             String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
@@ -306,7 +307,7 @@ public class DemoClient {
             case JOIN_CODE -> query.size() == 2;
             case CREATE -> query.containsKey("mission") && query.containsKey("server") && MISSIONS.contains(scenario)
                 && query.size() == 2;
-            case JOIN, RESIGN, TEAM -> query.size() == 3 && (PVP.equals(scenario) || FFA.equals(scenario)) && UUID.fromString(id).toString().equalsIgnoreCase(id);
+            case JOIN, RESIGN, SURRENDER, TEAM -> query.size() == 3 && (PVP.equals(scenario) || FFA.equals(scenario)) && UUID.fromString(id).toString().equalsIgnoreCase(id);
             case SETUP, START -> query.size() == 3 && MISSIONS.contains(scenario) && UUID.fromString(id).toString().equalsIgnoreCase(id);
             case HANDOFF, ADVANCE, FIELD, QUEUE, STATE, SLOTS, ALL_SENSORS, LOCATORS, LOCATOR_VIEW, INSPECT, RESULT, ORDERS, SCAN, WORKSHOP, CANCEL_WORKSHOP, LEAVE -> query.size() == 3 && MISSIONS.contains(scenario)
                 && UUID.fromString(id).toString().equalsIgnoreCase(id);
@@ -329,6 +330,7 @@ public class DemoClient {
             case MAPS -> "/public/maps";
             case SETUP -> "/rooms/setup";
             case RESIGN -> "/center/link";
+            case SURRENDER -> "/rooms/surrender";
             case VERSION_INFO -> "/version";
             case STATE -> "/session";
             case FIELD -> "/field";

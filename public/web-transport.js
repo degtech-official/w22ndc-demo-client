@@ -8,6 +8,7 @@ const endpoints = new Map(Object.entries({
     "/public-maps": "/public/maps",
     "/room-setup": "/rooms/setup",
     "/resign": "/center/link",
+    "/surrender": "/rooms/surrender",
     "/state": "/session",
     "/field": "/field",
     "/slots": "/rooms/slots",

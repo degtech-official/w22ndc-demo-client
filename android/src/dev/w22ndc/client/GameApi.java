@@ -114,6 +114,10 @@ final class GameApi {
                 data=json.getBytes(StandardCharsets.UTF_8);
             } else if ("/start-match".equals(operation) && "POST".equals(method)) {
                 path = "/rooms/start";
+            } else if (pvp && "/surrender".equals(operation) && "POST".equals(method)) {
+                if (json==null || json.length()>64) return error(400,"INVALID_ORDER");
+                path="/rooms/surrender";
+                data=json.getBytes(StandardCharsets.UTF_8);
             } else if (pvp && "/resign".equals(operation) && "DELETE".equals(method)) {
                 path = "/center/link";
             } else if (scan) {

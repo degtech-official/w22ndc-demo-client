@@ -278,10 +278,10 @@ export function createMenu({session,request,join,changeTeam,teamNames,serverOrig
     const picker=$("invite-picker"), key=$("invite-key"), qr=$("room-qr").querySelector("canvas");
     const me=c=>c.roster?.find(p=>p.self);
     const host=c=>me(c)?.leader && me(c).side===c.roomOwner;
-    const leader=c=>me(c)?.leader && c.scenario && count(c.scenario)!=="1";
+    const canChoose=c=>!!me(c) && c.scenario && count(c.scenario)!=="1";
     const roles={
         observationCode:{path:"watch",label:"Просмотр",help:"Карта и данные локаторов вашей стороны без права отдавать приказы."},
-        controlCode:{path:"play",label:"Управление",help:"Можно отдавать приказы вместе с вами."},
+        controlCode:{path:"play",label:"Командующий",help:"Союзник сможет управлять всеми дронами и цехом наравне с вами."},
         roomCode:{path:"room",label:"Вход в комнату",help:"Игрок займёт свободное место в комнате."}
     };
     const roomOpen=c=>!c.observe && count(c.scenario)!=="1" && c.latest?.phase==="WAITING"
@@ -431,7 +431,8 @@ export function createMenu({session,request,join,changeTeam,teamNames,serverOrig
     function roster(c){
         const rows=$("crew-rows"),slots=c.slots??[],people=c.roster??[];
         const waiting=c.latest?.phase==="WAITING";
-        const sig=JSON.stringify([slots,people,c.roomOwner,waiting,c.observe,c.controlCode,c.observationCode]);
+        const party=c.crew?.commanders;
+        const sig=JSON.stringify([slots,people,c.roomOwner,waiting,c.observe,party]);
         if(rows.dataset.signature===sig)return;
         rows.dataset.signature=sig;
         if($("colors").open)$("colors").close();
@@ -447,13 +448,19 @@ export function createMenu({session,request,join,changeTeam,teamNames,serverOrig
                 dot.title="Сменить цвет";dot.setAttribute("aria-label",dot.title);dot.onclick=()=>colors();
             }
             n.append(dot);
-            for(const p of pilots){
+            for(const [index,p] of pilots.entries()){
                 const item=make("span",p.name);
-                if(p.side===c.roomOwner && (p.leader??p===pilots[0])){
+                if(waiting && p.side===c.roomOwner && (p.leader??p===pilots[0])){
                     const crown=make("b");crown.title="Владелец";crown.append(icon("crown"));item.append(crown);
                 }
                 if(p.self)item.append(make("small","Вы"));
                 if(pilots.length>1 && waiting && c.lobby)item.append(make("small",p.ready?"Готов":"Не готов"));
+                if(!waiting && slot.id===c.latest?.competitive?.team){
+                    const ally=party?.[index];
+                    if(ally?.reconnectSeconds)item.append(make("small","Связь · "+ally.reconnectSeconds+" с","away"));
+                    else if(ally?.agrees)item.append(make("small","За сдачу"));
+                    else if(ally?.online && pilots.length>1)item.append(make("small","В сети"));
+                }
                 cell.append(item);
             }
             if(!pilots.length){cell.textContent=slot.occupied?"Игрок":"Свободно";row.className="empty-seat";}
@@ -475,7 +482,7 @@ export function createMenu({session,request,join,changeTeam,teamNames,serverOrig
         const preview=c.latest?.phase==="WAITING" && c.roomPreview, figure=$("room-preview");
         figure.hidden=!preview;
         if(!preview)return;
-        const mine=me(c),positions=c.lobby?.positions??{}, canPick=!!c.lobby && leader(c);
+        const mine=me(c),positions=c.lobby?.positions??{}, canPick=!!c.lobby && canChoose(c);
         const sig=JSON.stringify([preview,positions,mine,c.slots]);
         if(figure.dataset.signature===sig)return;
         figure.dataset.signature=sig;

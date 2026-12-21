@@ -16,7 +16,10 @@ const errors=[];
 try {
     for(const viewport of [{width:1366,height:768},{width:375,height:812}]) {
         const owner=await api('POST','/games',null,{mode:'ffa',roomName:'UI test',publicRoom:false});
-        let peer;
+        let peer,ally;
+        const connection=setInterval(()=>{
+            for(const seat of [peer,ally].filter(Boolean))api('GET','/session',seat).catch(()=>{});
+        },3600);
         const page=await browser.newPage({viewport,hasTouch:viewport.width<400});
         const frameCodes=[];
         const snap=async key=>{
@@ -85,14 +88,45 @@ try {
             assert(await page.evaluate(()=>document.querySelector('#ffa-preview').textContent.includes(document.querySelector('#ffa-part').value)));
             await snap('forms');
             await page.locator('#ffa-close').click();
+            // A second commander may join the same live side and use our scout.
+            ally=await api('POST','/rooms/join',null,{roomCode:owner.controlCode,
+                requestId:crypto.randomUUID(),playerName:'Север'});
+            await api('POST','/units/blue-scout/orders',ally,{type:'FLARE'});
+            await page.evaluate(()=>window.ffaTest.unit('blue-scout'));
+            await page.waitForFunction(()=>document.querySelector('#crew-badge').textContent==='2' &&
+                document.querySelector('#selection-measurements').textContent.includes('Север'));
+            await snap('author');
+            await page.locator('#open-room').click();
+            const ballot=page.locator('#resign-match');
+            await ballot.waitFor();
+            assert.equal(await ballot.textContent(),'Предложить сдаться');
+            page.once('dialog',d=>d.accept());
+            await ballot.click();
+            await page.waitForFunction(()=>document.querySelector('#resign-match').textContent==='Отозвать голос');
+            assert((await page.locator('#crew-notice').innerText()).includes('1 из 2'));
+            assert((await page.locator('#crew-rows').innerText()).includes('Север'));
+            assert(await page.evaluate(()=>[...document.querySelectorAll('.room-actions button:not([hidden])')]
+                .every(b=>b.getBoundingClientRect().right<=innerWidth+1)));
+            await snap('commanders');
+            await ballot.click();
+            await page.waitForFunction(()=>document.querySelector('#resign-match').textContent==='Предложить сдаться');
+            assert.equal((await api('GET','/rooms/slots',ally)).crew.votes,0);
+            await api('POST','/rooms/surrender',ally,{agree:true});
+            await page.waitForFunction(()=>document.querySelector('#resign-match').textContent==='Поддержать сдачу');
+            assert.equal((await api('GET','/session',peer)).phase,'RUNNING');
+            page.once('dialog',d=>d.accept());
+            await ballot.click();
+            await page.waitForFunction(()=>window.ffaTest.state()?.phase==='FAILED');
+            assert.equal((await api('GET','/session',peer)).winner,'RED');
             assert.equal(errors.length,0);
-            console.log('FFA',viewport.width,'compact frames, stock, price, flare, scan, specific ID passed');
+            console.log('FFA',viewport.width,'compact frames, stock, price, flare, scan, specific ID, authors, votes and withdrawal passed');
         } catch(e) {
             await snap('error');
             throw e;
         } finally {
+            clearInterval(connection);
             await page.close();
-            for(const seat of [owner,peer].filter(Boolean))await api('DELETE','/rooms/membership',seat).catch(()=>{});
+            for(const seat of [owner,ally,peer].filter(Boolean))await api('DELETE','/rooms/membership',seat).catch(()=>{});
         }
     }
 } finally { await browser.close(); }
