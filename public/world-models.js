@@ -28,14 +28,14 @@ export const partNames = {
     "left-light":"Левая лёгкая гусеница","right-light":"Правая лёгкая гусеница",
     "left-medium":"Левая средняя гусеница","right-medium":"Правая средняя гусеница",
     "left-large":"Левая тяжёлая гусеница","right-large":"Правая тяжёлая гусеница",
-    "conveyor-components":"Детали конвейера","bridge-crane":"Мостовой кран",artifact:"Артефакт",scrap:"Повреждённая деталь"
+    "conveyor-components":"Детали конвейера","bridge-crane":"Комплект подъёмников",artifact:"Артефакт",scrap:"Повреждённая деталь"
 };
 // Use only the models and contacts the server has actually revealed. A missed
 // contact or an unidentified unit must not resolve to an invented loadout.
 export function markerModel(m) {
     if(!m || m.stale || m.kind==="reported")return null;
     switch(m.kind){
-        case "pile":return pileKey(m.pileId??m.objectId);
+        case "pile":return Number.isFinite(m.cartHeadingRadians)?m.asset??"trailer":pileKey(m.pileId??m.objectId);
         case "wall":return obstacleKind(m.width,m.depth??m.height,m.heightMeters);
         case "wagon":return "trailer";
         case "workshop": {

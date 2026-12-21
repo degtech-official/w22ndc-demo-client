@@ -1,5 +1,5 @@
 import {walkingXS} from "./tactical-symbols.js";
-import {waitingForHoist} from "./workshop-lift.js";
+import {waitingForCarrier} from "./workshop-lift.js";
 // Only data legitimately visible to the selected player is present in this function.
 const paper='#081627',muted='#a4c2d8';
 const tints={BLUE:'#59e5f4',RED:'#ff776d',GREEN:'#9cea9e',AMBER:'#ffbd65'};
@@ -141,7 +141,7 @@ export function drawSystems(ctx, scene, view, markers, selection) {
         if(u?.task) {
             const target=own.get(u.target);
             if(target)line(m,target,tint);
-            if(waitingForHoist(u,now)) {
+            if(waitingForCarrier(u,now)) {
                 ctx.save();ctx.setLineDash([3,5]);arc(X,Y,r+2,tint);ctx.restore();
             } else if(Number.isFinite(u.due)) arc(X,Y,r+2,tint,(now-u.began)/Math.max(1,u.due-u.began),3);
         }
@@ -162,7 +162,7 @@ export function drawSystems(ctx, scene, view, markers, selection) {
         }
         if (focused && alarm) {
             const label=u.flareUntil>now?'Ловушка · '+timer(u.flareUntil-now):
-                waitingForHoist(u,now)?'ЖДЁТ КРАН':
+                waitingForCarrier(u,now)?'ЖДЁТ РАЗГРУЗКИ':
                 u.task?(actions[u.task]?.[0]??u.task)+' · '+timer(u.due-now):'Активирован';
             caption(X,Y+r+18,label,tint);
         }

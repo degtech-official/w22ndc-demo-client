@@ -1,5 +1,5 @@
 import {drawSystems} from "./ffa-systems.js";
-import {drawHoist} from "./workshop-lift.js";
+import {drawFleet} from "./workshop-lift.js";
 import { terrain } from "./ffa-terrain.js";
 import { triangles } from "./terrain-grid.js";
 import {markerKey} from "./tactical-scene.js";
@@ -330,6 +330,7 @@ function drawObject(ctx, kind) {
         case "wagon":
             ctx.fillRect(-8,-5,16,10); ctx.strokeRect(-8,-5,16,10);
             stroke(ctx,[[-3,2],[3,-2]]);
+            for(const i of [-1,1])for(const j of [-1,1])ctx.fillRect(i*5-2,j*6-1,4,2);
             break;
         case "pad":
             ctx.setLineDash([2,2]); ctx.strokeRect(-9,-7,18,14); ctx.setLineDash([]);
@@ -374,7 +375,8 @@ function drawMarker(ctx, marker, view, selected) {
         ctx.save();
         ctx.scale(zoom,zoom);
         ctx.lineWidth=1.8/Math.sqrt(zoom);
-        drawObject(ctx,marker.kind);
+        if (Number.isFinite(marker.cartHeadingRadians))ctx.rotate(marker.cartHeadingRadians);
+        drawObject(ctx,Number.isFinite(marker.cartHeadingRadians)?"wagon":marker.kind);
         // Only a discovered pile can have a zone. The relief never reveals its contents.
         if (marker.kind==="pile" && ["center","front-gun","front-art"].includes(marker.zone)) {
             ctx.strokeStyle=marker.zone==="center"?"#d6b3ff":"#ffc66a";
@@ -591,6 +593,6 @@ export function drawTacticalMap(ctx, scene, view, selection, orders, inspected) 
     })
         .sort((a,b) => Number(unitMarker(a))-Number(unitMarker(b)) || Number(!!a.symbolOffsetY)-Number(!!b.symbolOffsetY));
     for (const marker of markers) drawMarker(ctx,marker,view,selection.has(marker.unitId) || markerKey(marker)===inspected);
-    drawHoist(ctx,scene.lift,view);
+    drawFleet(ctx,scene.reception,view);
     drawSystems(ctx,scene,view,markers,selection);
 }

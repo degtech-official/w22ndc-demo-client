@@ -191,7 +191,7 @@ const PART_NAME = {
     GROUND_ENGINE: "Наземный двигатель", LEFT_TRACK: "Левая гусеница", RIGHT_TRACK: "Правая гусеница", ARTIFACT:"Артефакт",
     LIGHT_GUN: "Лёгкое орудие", MEDIUM_GUN: "Среднее орудие", HEAVY_GUN: "Тяжёлое орудие",
     LIGHT_AMMO: "Лёгкий боезапас", MEDIUM_AMMO: "Средний боезапас", HEAVY_AMMO: "Тяжёлый боезапас",
-    CONVEYOR_COMPONENTS: "Детали конвейера", BRIDGE_CRANE: "Мостовой кран", MANIPULATOR: "Манипулятор"
+    CONVEYOR_COMPONENTS: "Детали конвейера", BRIDGE_CRANE: "Комплект подъёмников", MANIPULATOR: "Манипулятор"
 };
 const STAGE_NAME = {
     FIND_PILE: "Поиск кучи", ORDER_COLLECTOR: "Вызов сборщика", RECOVER_PARTS: "Доставка деталей",
@@ -522,10 +522,10 @@ function observation(state, scenario) {
         const line=state.arena?.systems?.shop?.lines?.find(l=>l.line===b.line);
         return {...b,busy:line ? !!(line.blocked||line.blocking?.length) : !!gateBusy};
     });
-    const crane=workshopView(state,markers,hall,shop);
-    if (!terrain) return {...observed,markers,coverage,crane};
+    const dispatch=workshopView(state,hall);
+    if (!terrain) return {...observed,markers,coverage,dispatch};
     return {...observed,markers,coverage,walls:terrain.walls,
-        gate,workshop:shop,gateBusy,gates,crane,
+        gate,workshop:shop,gateBusy,gates,dispatch,
         reserved:plot && {...plot.center,width:plot.widthMeters,depth:plot.depthMeters},
         bounds:{left:0,top:0,right:terrain.width,bottom:terrain.height},
         // Unidentified spawn sites are part of the landscape. Never persist a contact or its loot.
@@ -568,7 +568,7 @@ function projectScene(state, scenario) {
             const label="Куча "+pile.id+(kind?" · "+kind:"")+
                 (ffa && pile.groundMeters!=null?" · "+(+pile.groundMeters.toFixed(1))+" м":"");
             markers.push({kind:"pile", ...pile.position, radius:pile.radiusMeters, artifact:revealed,
-                zone:pile.zone,label:revealed ? "Артефакт" : label, pileId:pile.id,frontRadians:pile.frontRadians});
+                cartHeadingRadians:pile.cartHeadingRadians,asset:partKey(pile.top),zone:pile.zone,label:Number.isFinite(pile.cartHeadingRadians)?"На тележке · "+pile.id:revealed ? "Артефакт" : label, pileId:pile.id,frontRadians:pile.frontRadians});
         }
         const walls = state.objects.filter(item => item.kind === "WALL").map(item => ({
             ...item.position,width:item.widthMeters,height:item.depthMeters,heightMeters:item.heightMeters
@@ -611,7 +611,7 @@ function projectScene(state, scenario) {
         label:kind === "center" ? "Главный центр" : undefined }));
     if (assembly) {
         for (const pile of state.piles) {
-            markers.push({ kind: "pile", ...pile.position, radius: pile.radiusMeters, label:"Куча "+pile.id, pileId:pile.id });
+            markers.push({ kind: "pile", ...pile.position, radius: pile.radiusMeters, cartHeadingRadians:pile.cartHeadingRadians,asset:partKey(pile.top),label:(Number.isFinite(pile.cartHeadingRadians)?"Тележка ":"Куча ")+pile.id, pileId:pile.id });
         }
         for (const wagon of state.wagons) {
             markers.push({kind:"wagon", ...wagon.position, radius:wagon.radiusMeters, coupledTo:"collector", asset:partKey(wagon.part)});
@@ -2188,6 +2188,7 @@ function updateDroneModels() {
         ? [competitiveUnit.heldPart, ...(competitiveUnit.cargo??[]), ...(competitiveUnit.tow ?? [])]
         : campaignParts ?? [];
     if(marker.asset)modelKinds.add(marker.asset);
+    if(marker.kind==="workshop" && marker.own && (state.reception||state.arena?.workshop?.reception))modelKinds.add("carrier");
     if(marker.artifact)modelKinds.add("artifact");
     for (const part of parts) {
         const key=partKey(part);if(key)modelKinds.add(key);
@@ -2296,7 +2297,7 @@ function loadInspections(markers) {
     }
 }
 const ACTION_LABELS={...extraOrders,GO:"Движение",TURN:"Разворот",FACE_PILE:"Повернуться к куче",INSPECT:"Сканировать кучу",
-    TAKE:"Взять деталь",PUT_CARGO:"В кузов",PUT_GROUND:"На землю",BESIDE:"Положить рядом",HITCH:"Прицепить",DETACH:"Отцепить",UNLOAD:"Разгрузить",
+    TAKE:"Взять деталь",PUT_CARGO:"В кузов",PUT_GROUND:"На землю",BESIDE:"Положить рядом",HITCH:"Прицепить",DETACH:"Снять последнюю",DETACH_TRAIN:"Отцепить сцепку",UNLOAD:"Разгрузить",
     DROP_CARGO:"Выложить из кузова",DISASSEMBLE:"Разобрать",FIRE:"Атака",REARM:"Сменить магазин",REPAIR:"Восстановить"};
 const targetActions=new Set(["FACE_PILE","INSPECT","TAKE","REPAIR","FIRE","PATCH","SWAP_CPU","BOARD_SWAP","TOUCH","SALVO"]);
 function selectedActor(marker) {
@@ -2314,7 +2315,7 @@ function personalAction(actor,type) {
     if (type==="TAKE") return !held;
     if (type==="PUT_CARGO") return !!held && !held.towOnly;
     if (type==="PUT_GROUND" || type==="HITCH") return !!held;
-    if (type==="DETACH") return !!(actor?.tow?.length || cargo?.wagons?.length);
+    if (type==="DETACH"||type==="DETACH_TRAIN") return !!(actor?.tow?.length || cargo?.wagons?.length);
     if (type==="UNLOAD") return !!(cargo?.length || cargo?.parts?.length || actor?.tow?.length || cargo?.wagons?.length);
     return true;
 }

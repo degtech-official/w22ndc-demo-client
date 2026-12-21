@@ -1,5 +1,5 @@
 import {partNames,partKey} from './world-models.js';
-import {waitingForHoist} from "./workshop-lift.js";
+import {waitingForCarrier} from "./workshop-lift.js";
 import {ffaRules} from './ffa-rules.js';
 
 // An explicit ID is never replaced. Missing or partial telemetry leaves the physical feed to the depot.
@@ -101,6 +101,13 @@ export function systemRows(state,marker,shop,details) {
         result.push(['Корпуса',tierName[w.tier]??w.tier],['Занято линий',occupied+' / '+s.lines.length],
             ['Ждут сборки',String(s.waiting)],['Разборка',!s.recycler?'Нет секции':s.working?label(s.working)+' · '+sec(s.ready-data.time):'Свободна'],
             ['Склад сырья',stat(s.raw)]);
+        const yard=w.reception;
+        if(yard){
+            const hauling=yard.flights.filter(f=>f.items.length||f.raw?.m||f.raw?.e).length;
+            result.push(['Свободно мест',yard.freeBerths+' / '+yard.carriers],
+                ['Сервисные дроны',yard.flights.length+' / '+yard.carriers+' в работе'],
+                ['На тележках',String(yard.parked.length)],['Летит на склад',String(hauling)]);
+        }
         if(s.unique.length)result.push(['Редкие оригиналы',s.unique.map(label).join(', ')]);
         if(w.layout){
             const b=w.layout.building;
@@ -133,7 +140,7 @@ export function systemRows(state,marker,shop,details) {
     if(u.raw?.m+u.raw?.e>0)result.push(['Сырьё',stat(u.raw)]);
     if(u.task){
         const name=u.task==='UNLOAD'?'Разгрузка':extraOrders[u.task]??u.task;
-        result.push([name,waitingForHoist(u,data.time)?'Ждёт кран':sec(u.due-data.time)]);
+        result.push([name,waitingForCarrier(u,data.time)?'Ждёт разгрузки':sec(u.due-data.time)]);
     }
     if(u.ready>data.time)result.push(['Готовность через',sec(u.ready-data.time)]);
     return result;
@@ -196,7 +203,8 @@ export function createProduction({active,send,cancel}) {
         const s=systems.shop;
         put(node('ffa-ledger'),unitId?unitId+'  /  '+stat(systems.units[unitId].raw):
             'Корпуса '+tierName[workshop.tier]+'   ·   Склад '+stat(s.raw)+'\n'+workshop.stock.length+
-            ' дет.   ·   В очереди '+s.waiting+'   ·   Свободно ворот '+s.lines.filter(l=>!l.blocked&&!l.blocking?.length).length+' / '+s.lines.length);
+            ' дет.   ·   В очереди '+s.waiting+'   ·   Свободно ворот '+s.lines.filter(l=>!l.blocked&&!l.blocking?.length).length+' / '+s.lines.length+
+            (workshop.reception?'\nСервисные дроны   '+workshop.reception.flights.length+' / '+workshop.reception.carriers+'   ·   Тележки   '+workshop.reception.parked.length+'   ·   Мест свободно   '+workshop.reception.freeBerths:''));
         if(!unitId) {
             const lines=s.lines.map(l=>[l.receipt,'Линия '+l.line+'  /  '+(!l.job?'свободна':
                 (extraOrders[l.job]??'Сборка')+' · '+(l.blocked?'ожидание выезда':sec(l.ready-systems.time)))+

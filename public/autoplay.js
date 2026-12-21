@@ -258,6 +258,12 @@ export async function playMission(scenario, game) {
         const exit=game.state().workshopExit;
         if(exit && distance(collector(),exit)<3) await navigate("COLLECTOR",{x:exit.x+.65,y:exit.y-4},collector);
         await action("UNLOAD");
+        for(let i=0;i<600;i++){
+            const yard=game.state().reception;
+            if(!yard || !(yard.flights.length || yard.parked.length) || !game.state().missing?.length)break;
+            if(game.pause)await game.pause(200);
+            else {await new Promise(resolve=>setTimeout(resolve,200));await game.scan("scout");}
+        }
     }
     game.progress("Автопрохождение · сборка дрона");
     await action("ASSEMBLE", {}, "ASSEMBLED");

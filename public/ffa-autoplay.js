@@ -66,6 +66,10 @@ export async function playFfa(game) {
             const diameter=2*(unitSizes[other.role]??.7);
             boxes.push({point:other.position,width:diameter,depth:diameter});
         }
+        for (const w of workshop()?.reception?.parked??[]) {
+            const diameter=Math.max(1,2*Math.sqrt(w.part.areaM2/Math.PI));
+            boxes.push({point:w.position,width:diameter,depth:diameter});
+        }
         for (const pile of game.state().piles) knownPiles.set(pile.id,pile);
         for (const pile of knownPiles.values()) {
             if (distance(pile.position,goal)<pile.radiusMeters+padding) continue;
@@ -275,7 +279,7 @@ export async function playFfa(game) {
         for (const job of jobs.sort((a,b)=>distance(home,b.cache.point)-distance(home,a.cache.point))) {
             const heavy=['bridge-crane','heavy-hull'].includes(job.cache.id);
             const crew=heavy?crews.find(crew=>crew.id===medium):crews.reduce((a,b)=>a.meters<=b.meters?a:b);
-            if (!crew) throw Error('Для перевозки крана и тяжёлого корпуса нужен Medium.');
+            if (!crew) throw Error('Для перевозки комплекта подъёмников и тяжёлого корпуса нужен Medium.');
             crew.jobs.push(job);
             crew.meters+=distance(home,job.cache.point)*(heavy?2.2:1);
         }
@@ -286,6 +290,16 @@ export async function playFfa(game) {
                 await salvage(crew.id,cache,wanted);
             }
         }));
+        // Drivers can start their next haul as soon as the bed is clear.
+        // Assembly alone waits for the remaining items to reach the shelves.
+        const sources=new Set(crews.map(c=>c.id));
+        const pending=w=>sources.has(w.owner.source);
+        while(alive()){
+            const yard=workshop().reception;
+            if(!yard || !(yard.flights.some(pending) || yard.parked.some(pending)))break;
+            if(empty(requirements(tier)) && (tier!=='LARGE'||useful('ammo-heavy').length>=2))break;
+            await game.pause(166);
+        }
         if (!alive()) return null;
         const recipe=Object.entries(workshop().blueprints[tier].parts);
         const outstanding=Object.entries(requirements(tier)).filter(([,count])=>count>0).map(([kind])=>kind);

@@ -4,6 +4,7 @@ export const worldNames = {
     center:"Главный центр",workshop:"Цех сборки",
     "workshop-2":"Цех · 2 линии","workshop-3":"Цех · 3 линии",
     "workshop-4":"Цех · 4 линии","workshop-5":"Цех · 5 линий",
+    carrier:"Сервисный дрон",
     pad:"Посадочная площадка",
     target:"Учебная мишень",trailer:"Прицеп",barrier:"Дорожный барьер",
     wall:"Подпорная стена",outcrop:"Скальная гряда",hill:"Склон",

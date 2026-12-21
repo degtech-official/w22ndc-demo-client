@@ -33,13 +33,13 @@ function read(id){
         if(articulated&&children)rest.children=children;
         return rest;
     });
-    // Only the moving groups survive batching. One crane, one hoist, one
-    // conveyor carriage and one roof, even in a five-line workshop.
+    // Retain the retractable roof, the conveyor and each independent fan.
     const works=id.startsWith("workshop");
     function walk(nodeIndex,parent,parentIndex=0){
         const node=doc.nodes[nodeIndex],at=add(parent,node.translation||zero);
         let moving=0;
-        if(works&&["Gantry","Hoist","Transfer","Payload","Roof"].includes(node.name)){
+        if((works&&["Transfer","Payload","Roof"].includes(node.name))
+            ||(id==="carrier"&&/^Fan[FR][RL]$/.test(node.name))){
             const {mesh,children,...rest}=node;
             moving=nodes.push(rest)-1;
             (nodes[parentIndex].children??=[]).push(moving);

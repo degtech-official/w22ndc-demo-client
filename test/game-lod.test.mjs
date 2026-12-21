@@ -30,7 +30,7 @@ test("Every machined part rebuilds exactly at both distances",async()=>{
 
 test("Every part and field model loads at both distances with the same envelope",async()=>{
     const names=[...Object.keys(partNames),...Object.keys(worldNames)];
-    assert.equal(names.length,62);
+    assert.equal(names.length,63);
     let near=0,far=0,extraNear=0,extraFar=0;
     for(const id of names){
         let size,previous;
@@ -47,11 +47,13 @@ test("Every part and field model loads at both distances with the same envelope"
             });
             const shop=id.startsWith("workshop");
             const lanes=shop?Number(id.split("-")[1]??1):0;
-            assert.ok(batches>0&&batches<=(id==="manipulator"?42:shop?(tier==="game"?20:12):6),id);
+            assert.ok(batches>0&&batches<=(id==="manipulator"?42:id==="carrier"?11:shop?(tier==="game"?20:12):6),id);
             const budget=shop?(tier==="game"?5000+7400*lanes:1200+1400*lanes):tier==="game"?16000:4800;
             assert.ok(triangles>0&&triangles<=budget,id);
+            if(id==="carrier")for(const name of ["FanFL","FanFR","FanRL","FanRR"])assert.ok(root.getObjectByName(name),name);
             if(shop){
-                for(const node of ["Gantry","Roof","Hoist","Transfer","Payload"])assert.ok(root.getObjectByName(node),node);
+                for(const node of ["Roof","Transfer","Payload"])assert.ok(root.getObjectByName(node),node);
+                for(const node of ["Gantry","Hoist"])assert.ok(!root.getObjectByName(node),node);
                 const belt=root.getObjectByName("Transfer"),pallet=root.getObjectByName("Payload");
                 assert.ok(Math.abs(belt.position.x-pallet.position.x)<.001,id+" transfer alignment");
                 assert.ok(pallet.position.y>belt.position.y&&pallet.parent===belt.parent,id+" lifting point");

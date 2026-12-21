@@ -116,7 +116,7 @@ test('Workshop dimensions agree at both detail levels. Desktop and Android serve
         const raw=await readFile(new URL('../public/models/world/'+id+suffix+'.glb',import.meta.url));
         const doc=JSON.parse(raw.toString('utf8',20,20+raw.readUInt32LE(12)));
         const bounds=[[],[],[]];
-        // Extents are local to the node. In particular the hoist sits on the gantry.
+        // Extents are local to the node. Keep all moving conveyor groups on their own pivots.
         function include(index,offset=[0,0,0]){
             const node=doc.nodes[index];
             assert.ok(!node.matrix&&!node.rotation&&!node.scale);
